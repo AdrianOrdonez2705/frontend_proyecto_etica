@@ -1,6 +1,6 @@
 <template>
-  <button class="menu-toggle" @click="toggleMenu">☰</button>
-  <aside class="sidebar-container" :class="{ 'is-open': isMenuOpen }">
+  <button class="menu-toggle" @click="toggleMenu" aria-label="Menú de seguridad" :aria-expanded="isMenuOpen" aria-controls="menu-seguridad">☰</button>
+  <aside id="menu-seguridad" class="sidebar-container" :class="{ 'is-open': isMenuOpen }">
     <div class="sidebar-accent"></div>
 
     <div class="sidebar-content">
@@ -28,6 +28,9 @@
       </div>
 
       <nav class="menu">
+        <router-link v-if="puedeConsultarLogs" :to="{ name: 'logsSeguridad' }" class="menu-item" @click="isMenuOpen = false">
+          Registros de actividad
+        </router-link>
         <router-link
           v-if="tienePermiso('usuarios.listar')"
           :to="{ name: 'gestionUsuarios' }"
@@ -83,9 +86,9 @@
 
 <script setup>
 import { useRouter } from "vue-router";
-import { ref, onMounted } from "vue";
+import { ref, onMounted, onUnmounted } from "vue";
 import { logout } from "../servicios/seguridadService";
-import { tienePermiso } from "../servicios/AuthServicio";
+import { tienePermiso, puedeConsultarLogs, consultarCapacidadLogs } from "../servicios/AuthServicio";
 
 const router = useRouter();
 
@@ -97,7 +100,11 @@ const toggleMenu = () => {
 };
 onMounted(() => {
   nombreUsuario.value = localStorage.getItem("nombre");
+  void consultarCapacidadLogs();
+  window.addEventListener('keydown', cerrarConEscape);
 });
+function cerrarConEscape(evento) { if (evento.key === 'Escape') isMenuOpen.value = false; }
+onUnmounted(() => window.removeEventListener('keydown', cerrarConEscape));
 
 const logoutUsuario = async () => {
   await logout();

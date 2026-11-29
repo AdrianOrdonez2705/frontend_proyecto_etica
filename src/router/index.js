@@ -43,7 +43,7 @@ import NotasMateria from "../modulos/docentes/views/NotasMateria.vue";
 import AsistenciaMateria from "../modulos/docentes/views/AsistenciaMateria.vue";
 import ListarAulas from "../modulos/admin/views/ListarAulas.vue";
 
-import { tienePermiso } from "../modulos/seguridad/servicios/AuthServicio";
+import { tienePermiso, consultarCapacidadLogs } from "../modulos/seguridad/servicios/AuthServicio";
 
 const routes = [
   {
@@ -84,6 +84,12 @@ const routes = [
     path: "/seguridad",
     component: SeguridadLayout,
     children: [
+      {
+        path: 'logs',
+        name: 'logsSeguridad',
+        component: () => import('../modulos/seguridad/views/Logs.vue'),
+        meta: { soloOSI: true },
+      },
       {
         path: "",
         redirect: { name: "gestionUsuarios" },
@@ -309,13 +315,15 @@ const router = createRouter({
   routes,
 });
 
-router.beforeEach((to, from, next) => {
+router.beforeEach(async (to, from, next) => {
   const token = localStorage.getItem("token");
   const esPublica = to.meta?.publica === true;
 
   if (!esPublica && !token) {
     return next("/login");
   }
+
+  if (to.meta?.soloOSI && !await consultarCapacidadLogs()) return next({ name: 'sinAcceso' });
 
   if (to.meta && to.meta.permiso) {
     const requeridos = Array.isArray(to.meta.permiso)
