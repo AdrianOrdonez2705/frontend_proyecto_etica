@@ -1,16 +1,15 @@
 <script setup>
-import { ref, reactive, onMounted, onUnmounted } from 'vue';
+import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { listarLogs, obtenerLog } from '../servicios/logService';
 
-const borrador = reactive({ categoria: '', tipo_evento: '', resultado: '', severidad: '', desde: '', hasta: '' });
+const borrador = reactive({ categoria: '', tipo_evento: '', resultado: '', desde: '', hasta: '' });
 const resultados = ['EXITO', 'FALLO', 'DENEGADO', 'PARCIAL', 'PENDIENTE'];
-const severidades = ['INFO', 'ADVERTENCIA', 'ERROR', 'CRITICO'];
 const tipos = {
   SESION_INICIADA: 'Sesión iniciada', CIERRE_SOLICITADO: 'Cierre de sesión solicitado', CREDENCIALES_RECHAZADAS: 'Credenciales rechazadas',
   MFA_PENDIENTE: 'Verificación pendiente', MFA_RECHAZADO: 'Verificación rechazada', MFA_REENVIADO: 'Código de verificación reenviado',
   CAMBIO_CONTRASENIA_REQUERIDO: 'Cambio de contraseña requerido', CONTRASENIA_CAMBIADA: 'Contraseña cambiada',
   CUENTA_BLOQUEADA: 'Cuenta bloqueada', IP_BLOQUEADA: 'Red bloqueada', ACCESO_DENEGADO: 'Acceso denegado', CUENTA_DESBLOQUEADA: 'Cuenta desbloqueada',
-  ROL_CREADO: 'Rol creado', ROL_EDITADO: 'Rol editado', ROL_ELIMINADO: 'Rol eliminado', ROL_ASIGNADO: 'Rol asignado',
+  ROL_CREADO: 'Rol creado', ROL_EDITADO: 'Rol editado', ROL_ELIMINADO: 'Rol eliminado', ROL_ASIGNADO: 'Rol asignado', USUARIO_CREADO: 'Usuario creado',
   PRIVILEGIOS_MODIFICADOS: 'Privilegios modificados', POLITICA_MODIFICADA: 'Política de seguridad modificada',
   PROCESO_ETAPA: 'Etapa confirmada', PROCESO_COMPLETADO: 'Proceso completado', PROCESO_PARCIAL: 'Proceso parcial', PROCESO_RECHAZADO: 'Proceso rechazado',
   ERROR_EJECUCION: 'Error de ejecución', DEPENDENCIA_NO_DISPONIBLE: 'Servicio no disponible', APLICACION_INICIADA: 'Aplicación iniciada', RETENCION_APLICADA: 'Retención aplicada',
@@ -20,9 +19,19 @@ const filtrosVisibles = ref(!window.matchMedia('(max-width: 600px)').matches);
 const pagina = ref(0), cursores = ref([null]), siguiente = ref(null), filtrosAplicados = ref({});
 const abierto = ref(null), detalle = ref(null), detalleError = ref(''), cargandoDetalle = ref(false);
 let peticion, peticionDetalle;
+let temporizadorFiltros, limpiando = false;
+const categoriaActual = computed(() => filtrosAplicados.value.categoria || '');
+const columnas = computed(() => categoriaActual.value === 'APLICACION' ? 5 : 7);
 const formatoFecha = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'medium', timeStyle: 'medium' });
 const fecha = valor => formatoFecha.format(new Date(valor));
 const texto = valor => (tipos[valor] || { EXITO: 'Éxito', FALLO: 'Fallo', DENEGADO: 'Denegado', PARCIAL: 'Parcial', PENDIENTE: 'Pendiente', INFO: 'Información', ADVERTENCIA: 'Advertencia', ERROR: 'Error', CRITICO: 'Crítico', SEGURIDAD: 'Seguridad', APLICACION: 'Aplicación' }[valor] || valor?.replaceAll('_', ' ').toLowerCase());
+const modulo = valor => ({ autenticacion: 'Autenticación', usuario: 'Usuarios', roles: 'Roles', configuracion_seguridad: 'Configuración de seguridad', servidor: 'Servidor', http: 'Servidor', retencion: 'Retención', inscripcion: 'Inscripción', pago_simulado: 'Pago simulado', certificados: 'Certificados', actualizacion_academica: 'Actualización académica' }[valor] || (valor ? texto(valor) : 'No disponible'));
+const actor = fila => fila.actor_ci || (fila.origen === 'servidor' || fila.origen === 'retencion' ? 'Sistema' : 'Sin identificar');
+const recurso = fila => fila.recurso_tipo ? `${texto(fila.recurso_tipo)}${fila.recurso_id ? ' · ' + fila.recurso_id : ''}` : 'No disponible';
+const mensajes = { APLICACION_INICIADA: 'La aplicación inició correctamente.', ERROR_EJECUCION: 'Ocurrió un error al procesar la solicitud.', DEPENDENCIA_NO_DISPONIBLE: 'Un servicio necesario no está disponible.', PROCESO_ETAPA: 'Se completó una etapa del proceso.', PROCESO_COMPLETADO: 'El proceso terminó correctamente.', PROCESO_PARCIAL: 'El proceso terminó parcialmente.', PROCESO_RECHAZADO: 'No se pudo completar el proceso.', RETENCION_APLICADA: 'Se aplicó la retención de registros.' };
+const mensaje = fila => mensajes[fila.tipo_evento] || texto(fila.tipo_evento) || 'No disponible';
+const motivo = fila => ({ CONTRASENIA_INCORRECTA: 'Contraseña incorrecta', USUARIO_NO_VALIDO: 'Cuenta no identificada', DESAFIO_INVALIDO: 'Verificación inválida', CORREO_MFA: 'Servicio de correo no disponible' }[fila.metadatos?.codigo] || (fila.metadatos?.estado_http ? 'Respuesta HTTP ' + fila.metadatos.estado_http : 'No disponible'));
+const rol = (fila, campo) => fila.metadatos?.[campo] == null ? 'Ninguno' : (fila.nombres_roles?.[String(fila.metadatos[campo])] || 'ID ' + fila.metadatos[campo]);
 function mensajeFallo(err) {
   if (err.response?.status === 401) return 'Tu sesión venció. Inicia sesión para continuar.';
   if (err.response?.status === 403) return 'Tu cuenta ya no tiene acceso a estos registros.';
@@ -41,16 +50,27 @@ async function cargar() {
 }
 function aplicar() {
   const filtros = Object.fromEntries(Object.entries(borrador).filter(([, valor]) => valor));
-  if (filtros.tipo_evento) filtros.tipo_evento = filtros.tipo_evento.trim().toUpperCase();
+  if (filtros.tipo_evento) {
+    filtros.tipo_evento = filtros.tipo_evento.trim().toUpperCase();
+    if (!/^[A-Z][A-Z0-9_]{0,79}$/.test(filtros.tipo_evento)) { filtrosError.value = 'El tipo de evento solo admite letras, números y guiones bajos.'; return; }
+  }
   if (filtros.desde) filtros.desde += ':00-04:00';
   if (filtros.hasta) filtros.hasta += ':00-04:00';
   if (filtros.desde && filtros.hasta && Date.parse(filtros.desde) >= Date.parse(filtros.hasta)) {
     filtrosError.value = 'La fecha Desde debe ser anterior a Hasta.'; return;
   }
   filtrosError.value = ''; filtrosAplicados.value = filtros; pagina.value = 0; cursores.value = [null]; void cargar();
-  if (window.matchMedia('(max-width: 600px)').matches) filtrosVisibles.value = false;
 }
-function limpiar() { for (const clave of Object.keys(borrador)) borrador[clave] = ''; aplicar(); }
+watch(borrador, () => {
+  if (limpiando) return;
+  clearTimeout(temporizadorFiltros);
+  temporizadorFiltros = setTimeout(aplicar, 350);
+}, { deep: true, flush: 'sync' });
+function limpiar() {
+  clearTimeout(temporizadorFiltros); limpiando = true;
+  for (const clave of Object.keys(borrador)) borrador[clave] = '';
+  limpiando = false; aplicar();
+}
 function avanzar() { if (!siguiente.value || cargando.value) return; cursores.value[pagina.value + 1] = siguiente.value; pagina.value++; void cargar(); }
 function anterior() { if (pagina.value < 1 || cargando.value) return; pagina.value--; void cargar(); }
 async function verDetalle(id) {
@@ -62,7 +82,7 @@ async function verDetalle(id) {
   finally { if (!actual.signal.aborted) cargandoDetalle.value = false; }
 }
 onMounted(cargar);
-onUnmounted(() => { peticion?.abort(); peticionDetalle?.abort(); });
+onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); peticionDetalle?.abort(); });
 </script>
 
 <template>
@@ -74,14 +94,13 @@ onUnmounted(() => { peticion?.abort(); peticionDetalle?.abort(); });
 
     <details class="form-card filtros-panel" :open="filtrosVisibles" @toggle="filtrosVisibles = $event.target.open">
       <summary>Filtros de consulta <span>{{ Object.keys(filtrosAplicados).length ? 'Filtros aplicados: ' + Object.keys(filtrosAplicados).length : 'Sin filtros aplicados' }}</span></summary>
-    <form class="filtros" @submit.prevent="aplicar">
+    <form class="filtros" @submit.prevent>
       <div class="campo"><label for="log-categoria">Categoría</label><select id="log-categoria" v-model="borrador.categoria"><option value="">Todas</option><option value="SEGURIDAD">Seguridad</option><option value="APLICACION">Aplicación</option></select></div>
       <div class="campo"><label for="log-tipo">Tipo de evento</label><input id="log-tipo" v-model="borrador.tipo_evento" list="tipos-evento" maxlength="80" pattern="[A-Za-z][A-Za-z0-9_]*" placeholder="Ej.: SESION_INICIADA" /><datalist id="tipos-evento"><option v-for="(nombre, codigo) in tipos" :key="codigo" :value="codigo">{{ nombre }}</option></datalist></div>
       <div class="campo"><label for="log-resultado">Resultado</label><select id="log-resultado" v-model="borrador.resultado"><option value="">Todos</option><option v-for="valor in resultados" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
-      <div class="campo"><label for="log-severidad">Severidad</label><select id="log-severidad" v-model="borrador.severidad"><option value="">Todas</option><option v-for="valor in severidades" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
       <div class="campo"><label for="log-desde">Desde · hora de La Paz</label><input id="log-desde" v-model="borrador.desde" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
       <div class="campo"><label for="log-hasta">Hasta · sin incluir esta hora</label><input id="log-hasta" v-model="borrador.hasta" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
-      <div class="acciones-filtro"><button class="btn" type="submit" :disabled="cargando">Aplicar filtros</button><button class="btn-secundario" type="button" :disabled="cargando" @click="limpiar">Limpiar</button></div>
+      <div class="acciones-filtro"><button class="btn-secundario" type="button" @click="limpiar">Restablecer filtros</button></div>
       <p v-if="filtrosError" class="error" role="alert">{{ filtrosError }}</p>
     </form>
     </details>
@@ -92,18 +111,38 @@ onUnmounted(() => { peticion?.abort(); peticionDetalle?.abort(); });
       <div v-else-if="cargando" class="estado" role="status"><p>Cargando registros…</p><div class="esqueleto" aria-hidden="true"><span v-for="n in 4" :key="n"></span></div></div>
       <div v-else-if="!filas.length" class="estado" role="status"><h3>No hay eventos con estos filtros</h3><p>Prueba otra categoría o amplía el intervalo de fechas.</p><button class="btn-secundario" @click="limpiar">Limpiar filtros</button></div>
       <div v-else class="table-scroll" tabindex="0" aria-label="Tabla de registros, desplazable horizontalmente">
-        <table class="tabla">
+        <table class="tabla" :class="{ 'tabla-mixta': categoriaActual === '' }">
           <caption class="sr-only">Eventos de seguridad y aplicación. Fechas en hora de La Paz.</caption>
-          <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Evento</th><th scope="col">Resultado</th><th scope="col">Severidad</th><th scope="col">Actor</th><th scope="col">Origen</th><th scope="col">Detalle</th></tr></thead>
+          <thead><tr><th scope="col">Fecha y hora</th><th v-if="categoriaActual === 'APLICACION'" scope="col">Módulo o servicio</th><th scope="col">Evento</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Actor</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Cuenta o recurso afectado</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">IP de origen</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Resultado</th><th v-if="categoriaActual === 'APLICACION'" scope="col">Mensaje breve</th><th scope="col">Detalle</th></tr></thead>
           <tbody>
             <template v-for="fila in filas" :key="fila.id">
-              <tr><td class="fecha"><time :datetime="fila.creado_en">{{ fecha(fila.creado_en) }}</time></td><td class="evento"><span class="categoria">{{ texto(fila.categoria) }}</span><strong>{{ texto(fila.tipo_evento) }}</strong></td><td><span class="badge" :class="['estado-' + fila.resultado]">{{ texto(fila.resultado) }}</span></td><td>{{ texto(fila.severidad) }}</td><td>{{ fila.actor_ci || 'No confirmado' }}</td><td>{{ fila.origen }}</td><td><button class="btn-pequeno" :aria-expanded="abierto === fila.id" :aria-controls="'detalle-' + fila.id" :aria-label="(abierto === fila.id ? 'Ocultar' : 'Ver') + ' detalle de ' + texto(fila.tipo_evento)" @click="verDetalle(fila.id)">{{ abierto === fila.id ? 'Ocultar' : 'Ver detalle' }}</button></td></tr>
-              <tr v-if="abierto === fila.id" :id="'detalle-' + fila.id"><td colspan="7" class="detalle">
+              <tr><td class="fecha"><time :datetime="fila.creado_en">{{ fecha(fila.creado_en) }}</time></td><td v-if="categoriaActual === 'APLICACION'">{{ modulo(fila.origen) }}</td><td class="evento"><span class="categoria">{{ texto(fila.categoria) }}</span><strong>{{ texto(fila.tipo_evento) }}</strong></td><td v-if="categoriaActual !== 'APLICACION'" class="actor">{{ actor(fila) }}</td><td v-if="categoriaActual !== 'APLICACION'">{{ recurso(fila) }}</td><td v-if="categoriaActual !== 'APLICACION'" class="direccion-ip">{{ fila.ip_origen || 'No disponible' }}</td><td v-if="categoriaActual !== 'APLICACION'"><span class="badge" :class="['estado-' + fila.resultado]">{{ texto(fila.resultado) }}</span></td><td v-if="categoriaActual === 'APLICACION'">{{ mensaje(fila) }}</td><td><button class="btn-pequeno" :aria-expanded="abierto === fila.id" :aria-controls="'detalle-' + fila.id" :aria-label="(abierto === fila.id ? 'Ocultar' : 'Ver') + ' detalle de ' + texto(fila.tipo_evento)" @click="verDetalle(fila.id)">{{ abierto === fila.id ? 'Ocultar' : 'Ver detalle' }}</button></td></tr>
+              <tr v-if="abierto === fila.id" :id="'detalle-' + fila.id"><td :colspan="columnas" class="detalle">
                 <p v-if="cargandoDetalle" role="status">Cargando detalle…</p>
                 <p v-else-if="detalleError" class="error" role="alert">{{ detalleError }}</p>
                 <div v-else-if="detalle" class="detalle-contenido">
-                  <dl><div><dt>Tipo de evento</dt><dd>{{ detalle.tipo_evento }}</dd></div><div><dt>Identificador del evento</dt><dd>{{ detalle.id }}</dd></div><div><dt>Correlación del proceso</dt><dd>{{ detalle.correlacion_id }}</dd></div><div v-if="detalle.recurso_tipo"><dt>Recurso</dt><dd>{{ detalle.recurso_tipo }} · {{ detalle.recurso_id || '—' }}</dd></div><div v-if="detalle.identificador_hash"><dt>Huella del identificador</dt><dd>{{ detalle.identificador_hash }}</dd></div><div v-if="detalle.ip_hash"><dt>Huella de red</dt><dd>{{ detalle.ip_hash }}</dd></div></dl>
-                  <h3>Información del evento</h3><p v-if="!Object.keys(detalle.metadatos).length">Este evento no incluye información adicional.</p><dl v-else><div v-for="(valor, clave) in detalle.metadatos" :key="clave"><dt>{{ clave.replaceAll('_', ' ') }}</dt><dd>{{ Array.isArray(valor) ? valor.join(', ') || 'Ninguno' : String(valor ?? '—') }}</dd></div></dl>
+                  <dl>
+                    <div><dt>Módulo o servicio</dt><dd>{{ modulo(detalle.origen) }}</dd></div>
+                    <div><dt>ID de solicitud</dt><dd>{{ detalle.correlacion_id || 'No disponible' }}</dd></div>
+                    <template v-if="detalle.categoria === 'SEGURIDAD'">
+                      <div><dt>Motivo</dt><dd>{{ motivo(detalle) }}</dd></div>
+                      <div><dt>Actor</dt><dd>{{ actor(detalle) }}</dd></div>
+                      <div><dt>Cuenta o recurso afectado</dt><dd>{{ recurso(detalle) }}</dd></div>
+                      <div><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
+                      <div v-if="Object.hasOwn(detalle.metadatos || {}, 'rol_anterior')"><dt>Rol anterior</dt><dd>{{ rol(detalle, 'rol_anterior') }}</dd></div>
+                      <div v-if="Object.hasOwn(detalle.metadatos || {}, 'rol_nuevo')"><dt>Rol nuevo</dt><dd>{{ rol(detalle, 'rol_nuevo') }}</dd></div>
+                      <div><dt>Identificador del evento</dt><dd>{{ detalle.id }}</dd></div>
+                      <div v-if="detalle.ip_hash"><dt>Huella de red</dt><dd>{{ detalle.ip_hash }}</dd></div>
+                      <div v-if="detalle.identificador_hash"><dt>Huella del identificador</dt><dd>{{ detalle.identificador_hash }}</dd></div>
+                    </template>
+                    <template v-else>
+                      <div v-if="detalle.metadatos?.codigo || detalle.metadatos?.estado_http"><dt>Código de error</dt><dd>{{ detalle.metadatos?.codigo || 'HTTP ' + detalle.metadatos.estado_http }}</dd></div>
+                      <div><dt>Resultado</dt><dd>{{ texto(detalle.resultado) }}</dd></div>
+                      <div v-if="detalle.recurso_tipo"><dt>Recurso afectado</dt><dd>{{ recurso(detalle) }}</dd></div>
+                      <div v-if="detalle.actor_ci || detalle.ip_origen || ['servidor', 'retencion', 'http', 'autenticacion'].includes(detalle.origen)"><dt>Actor</dt><dd>{{ actor(detalle) }}</dd></div>
+                      <div v-if="detalle.ip_origen || detalle.actor_ci || ['http', 'autenticacion'].includes(detalle.origen)"><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
+                    </template>
+                  </dl>
                 </div>
               </td></tr>
             </template>
@@ -142,6 +181,8 @@ button:disabled { opacity: .55; cursor: not-allowed; } button:active:enabled { b
 .barra span, .categoria { font-size: var(--text-xs); color: var(--color-text-secondary); }
 .table-scroll { width: 100%; overflow-x: auto; }
 .tabla { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+.tabla-mixta { min-width: 1100px; }
+.actor, .direccion-ip { white-space: nowrap; }
 th, td { padding: var(--space-4); text-align: left; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
 th { color: var(--color-text-secondary); background: var(--color-surface-muted); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
 tbody tr:hover > td { background: var(--color-surface-hover); }
