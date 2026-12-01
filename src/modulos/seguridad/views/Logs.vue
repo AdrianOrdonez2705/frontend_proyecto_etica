@@ -1,0 +1,160 @@
+<script setup>
+import { ref, reactive, onMounted, onUnmounted } from 'vue';
+import { listarLogs, obtenerLog } from '../servicios/logService';
+
+const borrador = reactive({ categoria: '', tipo_evento: '', resultado: '', severidad: '', desde: '', hasta: '' });
+const resultados = ['EXITO', 'FALLO', 'DENEGADO', 'PARCIAL', 'PENDIENTE'];
+const severidades = ['INFO', 'ADVERTENCIA', 'ERROR', 'CRITICO'];
+const tipos = {
+  SESION_INICIADA: 'Sesión iniciada', CIERRE_SOLICITADO: 'Cierre de sesión solicitado', CREDENCIALES_RECHAZADAS: 'Credenciales rechazadas',
+  MFA_PENDIENTE: 'Verificación pendiente', MFA_RECHAZADO: 'Verificación rechazada', MFA_REENVIADO: 'Código de verificación reenviado',
+  CAMBIO_CONTRASENIA_REQUERIDO: 'Cambio de contraseña requerido', CONTRASENIA_CAMBIADA: 'Contraseña cambiada',
+  CUENTA_BLOQUEADA: 'Cuenta bloqueada', IP_BLOQUEADA: 'Red bloqueada', ACCESO_DENEGADO: 'Acceso denegado', CUENTA_DESBLOQUEADA: 'Cuenta desbloqueada',
+  ROL_CREADO: 'Rol creado', ROL_EDITADO: 'Rol editado', ROL_ELIMINADO: 'Rol eliminado', ROL_ASIGNADO: 'Rol asignado',
+  PRIVILEGIOS_MODIFICADOS: 'Privilegios modificados', POLITICA_MODIFICADA: 'Política de seguridad modificada',
+  PROCESO_ETAPA: 'Etapa confirmada', PROCESO_COMPLETADO: 'Proceso completado', PROCESO_PARCIAL: 'Proceso parcial', PROCESO_RECHAZADO: 'Proceso rechazado',
+  ERROR_EJECUCION: 'Error de ejecución', DEPENDENCIA_NO_DISPONIBLE: 'Servicio no disponible', APLICACION_INICIADA: 'Aplicación iniciada', RETENCION_APLICADA: 'Retención aplicada',
+};
+const filas = ref([]), cargando = ref(true), error = ref(''), filtrosError = ref('');
+const filtrosVisibles = ref(!window.matchMedia('(max-width: 600px)').matches);
+const pagina = ref(0), cursores = ref([null]), siguiente = ref(null), filtrosAplicados = ref({});
+const abierto = ref(null), detalle = ref(null), detalleError = ref(''), cargandoDetalle = ref(false);
+let peticion, peticionDetalle;
+const formatoFecha = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'medium', timeStyle: 'medium' });
+const fecha = valor => formatoFecha.format(new Date(valor));
+const texto = valor => (tipos[valor] || { EXITO: 'Éxito', FALLO: 'Fallo', DENEGADO: 'Denegado', PARCIAL: 'Parcial', PENDIENTE: 'Pendiente', INFO: 'Información', ADVERTENCIA: 'Advertencia', ERROR: 'Error', CRITICO: 'Crítico', SEGURIDAD: 'Seguridad', APLICACION: 'Aplicación' }[valor] || valor?.replaceAll('_', ' ').toLowerCase());
+function mensajeFallo(err) {
+  if (err.response?.status === 401) return 'Tu sesión venció. Inicia sesión para continuar.';
+  if (err.response?.status === 403) return 'Tu cuenta ya no tiene acceso a estos registros.';
+  return err.response?.data?.mensaje || 'No se pudo conectar con el servidor. Intenta nuevamente.';
+}
+async function cargar() {
+  peticion?.abort(); peticionDetalle?.abort();
+  const actual = new AbortController(); peticion = actual;
+  cargando.value = true; error.value = ''; filas.value = []; abierto.value = null; siguiente.value = null;
+  try {
+    const datos = await listarLogs({ ...filtrosAplicados.value, limite: '25', ...(cursores.value[pagina.value] ? { cursor: cursores.value[pagina.value] } : {}) }, actual.signal);
+    if (actual.signal.aborted) return;
+    filas.value = datos.registros; siguiente.value = datos.siguiente_cursor;
+  } catch (err) { if (!actual.signal.aborted) error.value = mensajeFallo(err); }
+  finally { if (!actual.signal.aborted) cargando.value = false; }
+}
+function aplicar() {
+  const filtros = Object.fromEntries(Object.entries(borrador).filter(([, valor]) => valor));
+  if (filtros.tipo_evento) filtros.tipo_evento = filtros.tipo_evento.trim().toUpperCase();
+  if (filtros.desde) filtros.desde += ':00-04:00';
+  if (filtros.hasta) filtros.hasta += ':00-04:00';
+  if (filtros.desde && filtros.hasta && Date.parse(filtros.desde) >= Date.parse(filtros.hasta)) {
+    filtrosError.value = 'La fecha Desde debe ser anterior a Hasta.'; return;
+  }
+  filtrosError.value = ''; filtrosAplicados.value = filtros; pagina.value = 0; cursores.value = [null]; void cargar();
+  if (window.matchMedia('(max-width: 600px)').matches) filtrosVisibles.value = false;
+}
+function limpiar() { for (const clave of Object.keys(borrador)) borrador[clave] = ''; aplicar(); }
+function avanzar() { if (!siguiente.value || cargando.value) return; cursores.value[pagina.value + 1] = siguiente.value; pagina.value++; void cargar(); }
+function anterior() { if (pagina.value < 1 || cargando.value) return; pagina.value--; void cargar(); }
+async function verDetalle(id) {
+  if (abierto.value === id) { abierto.value = null; peticionDetalle?.abort(); return; }
+  peticionDetalle?.abort(); const actual = new AbortController(); peticionDetalle = actual;
+  abierto.value = id; detalle.value = null; detalleError.value = ''; cargandoDetalle.value = true;
+  try { const datos = await obtenerLog(id, actual.signal); if (!actual.signal.aborted) detalle.value = datos; }
+  catch (err) { if (!actual.signal.aborted) detalleError.value = mensajeFallo(err); }
+  finally { if (!actual.signal.aborted) cargandoDetalle.value = false; }
+}
+onMounted(cargar);
+onUnmounted(() => { peticion?.abort(); peticionDetalle?.abort(); });
+</script>
+
+<template>
+  <section class="logs">
+    <header class="cabecera">
+      <div><h1>Registros de actividad</h1><p>Consulta eventos de seguridad y aplicación para investigar lo ocurrido.</p></div>
+      <span class="solo-lectura">Solo consulta</span>
+    </header>
+
+    <details class="form-card filtros-panel" :open="filtrosVisibles" @toggle="filtrosVisibles = $event.target.open">
+      <summary>Filtros de consulta <span>{{ Object.keys(filtrosAplicados).length ? 'Filtros aplicados: ' + Object.keys(filtrosAplicados).length : 'Sin filtros aplicados' }}</span></summary>
+    <form class="filtros" @submit.prevent="aplicar">
+      <div class="campo"><label for="log-categoria">Categoría</label><select id="log-categoria" v-model="borrador.categoria"><option value="">Todas</option><option value="SEGURIDAD">Seguridad</option><option value="APLICACION">Aplicación</option></select></div>
+      <div class="campo"><label for="log-tipo">Tipo de evento</label><input id="log-tipo" v-model="borrador.tipo_evento" list="tipos-evento" maxlength="80" pattern="[A-Za-z][A-Za-z0-9_]*" placeholder="Ej.: SESION_INICIADA" /><datalist id="tipos-evento"><option v-for="(nombre, codigo) in tipos" :key="codigo" :value="codigo">{{ nombre }}</option></datalist></div>
+      <div class="campo"><label for="log-resultado">Resultado</label><select id="log-resultado" v-model="borrador.resultado"><option value="">Todos</option><option v-for="valor in resultados" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
+      <div class="campo"><label for="log-severidad">Severidad</label><select id="log-severidad" v-model="borrador.severidad"><option value="">Todas</option><option v-for="valor in severidades" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
+      <div class="campo"><label for="log-desde">Desde · hora de La Paz</label><input id="log-desde" v-model="borrador.desde" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
+      <div class="campo"><label for="log-hasta">Hasta · sin incluir esta hora</label><input id="log-hasta" v-model="borrador.hasta" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
+      <div class="acciones-filtro"><button class="btn" type="submit" :disabled="cargando">Aplicar filtros</button><button class="btn-secundario" type="button" :disabled="cargando" @click="limpiar">Limpiar</button></div>
+      <p v-if="filtrosError" class="error" role="alert">{{ filtrosError }}</p>
+    </form>
+    </details>
+
+    <div class="form-card registros" :aria-busy="cargando">
+      <div class="barra"><h2>Eventos registrados</h2><span>America/La_Paz · UTC−4</span></div>
+      <div v-if="error" class="estado error" role="alert"><p>{{ error }}</p><button class="btn-secundario" @click="cargar">Reintentar</button></div>
+      <div v-else-if="cargando" class="estado" role="status"><p>Cargando registros…</p><div class="esqueleto" aria-hidden="true"><span v-for="n in 4" :key="n"></span></div></div>
+      <div v-else-if="!filas.length" class="estado" role="status"><h3>No hay eventos con estos filtros</h3><p>Prueba otra categoría o amplía el intervalo de fechas.</p><button class="btn-secundario" @click="limpiar">Limpiar filtros</button></div>
+      <div v-else class="table-scroll" tabindex="0" aria-label="Tabla de registros, desplazable horizontalmente">
+        <table class="tabla">
+          <caption class="sr-only">Eventos de seguridad y aplicación. Fechas en hora de La Paz.</caption>
+          <thead><tr><th scope="col">Fecha y hora</th><th scope="col">Evento</th><th scope="col">Resultado</th><th scope="col">Severidad</th><th scope="col">Actor</th><th scope="col">Origen</th><th scope="col">Detalle</th></tr></thead>
+          <tbody>
+            <template v-for="fila in filas" :key="fila.id">
+              <tr><td class="fecha"><time :datetime="fila.creado_en">{{ fecha(fila.creado_en) }}</time></td><td class="evento"><span class="categoria">{{ texto(fila.categoria) }}</span><strong>{{ texto(fila.tipo_evento) }}</strong></td><td><span class="badge" :class="['estado-' + fila.resultado]">{{ texto(fila.resultado) }}</span></td><td>{{ texto(fila.severidad) }}</td><td>{{ fila.actor_ci || 'No confirmado' }}</td><td>{{ fila.origen }}</td><td><button class="btn-pequeno" :aria-expanded="abierto === fila.id" :aria-controls="'detalle-' + fila.id" :aria-label="(abierto === fila.id ? 'Ocultar' : 'Ver') + ' detalle de ' + texto(fila.tipo_evento)" @click="verDetalle(fila.id)">{{ abierto === fila.id ? 'Ocultar' : 'Ver detalle' }}</button></td></tr>
+              <tr v-if="abierto === fila.id" :id="'detalle-' + fila.id"><td colspan="7" class="detalle">
+                <p v-if="cargandoDetalle" role="status">Cargando detalle…</p>
+                <p v-else-if="detalleError" class="error" role="alert">{{ detalleError }}</p>
+                <div v-else-if="detalle" class="detalle-contenido">
+                  <dl><div><dt>Tipo de evento</dt><dd>{{ detalle.tipo_evento }}</dd></div><div><dt>Identificador del evento</dt><dd>{{ detalle.id }}</dd></div><div><dt>Correlación del proceso</dt><dd>{{ detalle.correlacion_id }}</dd></div><div v-if="detalle.recurso_tipo"><dt>Recurso</dt><dd>{{ detalle.recurso_tipo }} · {{ detalle.recurso_id || '—' }}</dd></div><div v-if="detalle.identificador_hash"><dt>Huella del identificador</dt><dd>{{ detalle.identificador_hash }}</dd></div><div v-if="detalle.ip_hash"><dt>Huella de red</dt><dd>{{ detalle.ip_hash }}</dd></div></dl>
+                  <h3>Información del evento</h3><p v-if="!Object.keys(detalle.metadatos).length">Este evento no incluye información adicional.</p><dl v-else><div v-for="(valor, clave) in detalle.metadatos" :key="clave"><dt>{{ clave.replaceAll('_', ' ') }}</dt><dd>{{ Array.isArray(valor) ? valor.join(', ') || 'Ninguno' : String(valor ?? '—') }}</dd></div></dl>
+                </div>
+              </td></tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+      <nav class="paginacion" aria-label="Paginación de registros"><span role="status">Página {{ pagina + 1 }}<template v-if="!cargando && !error"> · {{ filas.length }} eventos</template></span><div><button class="btn-secundario" :disabled="cargando || pagina === 0" @click="anterior">Anterior</button><button class="btn-secundario" :disabled="cargando || !siguiente || !!error" @click="avanzar">Siguiente</button></div></nav>
+    </div>
+  </section>
+</template>
+
+<style scoped>
+.logs { min-width: 0; color: var(--color-text); }
+.cabecera { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); margin-bottom: var(--space-6); }
+h1 { margin: 0 0 var(--space-2); font-size: var(--text-h1); }
+h2 { margin: 0; font-size: var(--text-h3); } h3 { font-size: var(--text-body); }
+p { margin: 0; color: var(--color-text-secondary); line-height: 1.6; }
+.solo-lectura { white-space: nowrap; color: var(--color-primary); background: var(--color-primary-soft); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); font-size: var(--text-sm); }
+.form-card { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); margin-bottom: var(--space-5); }
+.filtros-panel summary { padding: var(--space-4) var(--space-5); cursor: pointer; font-size: var(--text-sm); font-weight: 600; }
+.filtros-panel summary span { font-weight: 400; color: var(--color-text-secondary); margin-left: var(--space-3); }
+.filtros-panel[open] summary { border-bottom: 1px solid var(--color-border); }
+.filtros { padding: var(--space-5); display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--space-4); align-items: end; }
+.campo { display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
+label { font-size: var(--text-sm); font-weight: 600; color: var(--color-text-secondary); }
+input, select { min-width: 0; width: 100%; min-height: 42px; padding: var(--space-2) var(--space-3); background: var(--color-surface); color: var(--color-text); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); font: inherit; font-size: var(--text-sm); box-sizing: border-box; }
+input::placeholder { color: var(--color-text-secondary); }
+.acciones-filtro { grid-column: span 2; display: flex; gap: var(--space-3); }
+button { min-height: 40px; padding: var(--space-2) var(--space-4); border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); cursor: pointer; font: inherit; font-size: var(--text-sm); font-weight: 600; transition: background-color var(--transition); }
+.btn { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-text-inverse, #fff); }
+.btn:hover:enabled { background: var(--color-primary-hover); }
+.btn-secundario, .btn-pequeno { background: var(--color-surface); color: var(--color-text-secondary); }
+.btn-secundario:hover:enabled, .btn-pequeno:hover:enabled { background: var(--color-surface-hover); color: var(--color-text); }
+button:disabled { opacity: .55; cursor: not-allowed; } button:active:enabled { background: var(--color-primary-soft); color: var(--color-primary); }
+.barra { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-5); border-bottom: 1px solid var(--color-border); }
+.barra span, .categoria { font-size: var(--text-xs); color: var(--color-text-secondary); }
+.table-scroll { width: 100%; overflow-x: auto; }
+.tabla { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
+th, td { padding: var(--space-4); text-align: left; border-bottom: 1px solid var(--color-border); vertical-align: middle; }
+th { color: var(--color-text-secondary); background: var(--color-surface-muted); font-size: var(--text-xs); font-weight: 600; white-space: nowrap; }
+tbody tr:hover > td { background: var(--color-surface-hover); }
+.evento { min-width: 180px; } .evento strong { display: block; margin-top: var(--space-1); font-weight: 600; } .fecha { min-width: 150px; font-variant-numeric: tabular-nums; }
+.badge { display: inline-flex; padding: 3px var(--space-2); border-radius: var(--radius-sm); background: var(--color-surface-muted); color: var(--color-text-secondary); white-space: nowrap; }
+.estado-EXITO { background: var(--color-success-soft); color: var(--color-success); } .estado-FALLO, .estado-DENEGADO { background: var(--color-danger-soft); color: var(--color-danger); } .estado-PARCIAL, .estado-PENDIENTE { background: var(--color-warning-soft); color: var(--color-warning); }
+.btn-pequeno { padding: var(--space-2) var(--space-3); white-space: nowrap; }
+.detalle { background: var(--color-surface-muted); padding: var(--space-5); } .detalle-contenido { max-width: 850px; white-space: normal; }
+dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin: 0; } dl div { min-width: 0; } dt { color: var(--color-text-secondary); margin-bottom: var(--space-1); text-transform: capitalize; } dd { margin: 0; overflow-wrap: anywhere; font-family: var(--font-mono); font-size: var(--text-xs); }
+.estado { padding: var(--space-8) var(--space-5); text-align: center; } .estado h3 { margin-top: 0; } .estado button { margin-top: var(--space-4); } .error, .error p { color: var(--color-danger); } .filtros > .error { grid-column: 1 / -1; }
+.esqueleto { display: grid; gap: var(--space-3); margin-top: var(--space-5); } .esqueleto span { height: 32px; background: var(--color-surface-muted); border-radius: var(--radius-sm); }
+.paginacion { display: flex; justify-content: space-between; align-items: center; gap: var(--space-4); padding: var(--space-4) var(--space-5); font-size: var(--text-sm); color: var(--color-text-secondary); } .paginacion div { display: flex; gap: var(--space-2); }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+@media (max-width: 1200px) { .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .cabecera, .barra, .paginacion { flex-direction: column; align-items: flex-start; } .cabecera h1 { font-size: var(--text-h2); } .filtros { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); } .acciones-filtro { grid-column: auto; flex-wrap: wrap; } .tabla { min-width: 950px; } dl { grid-template-columns: minmax(0, 1fr); } .detalle-contenido { max-width: 280px; } .paginacion { align-items: stretch; } .paginacion div { justify-content: space-between; } }
+</style>

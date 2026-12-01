@@ -1,4 +1,5 @@
 import axios from "axios";
+import { ref } from 'vue';
 import { API_URL } from "@/config/api.js";
 
 const getApiUrl = () => `${API_URL}/auth`;
@@ -6,6 +7,19 @@ const getApiUrl = () => `${API_URL}/auth`;
 const authHeaders = () => ({
   Authorization: `Bearer ${localStorage.getItem("token") || ""}`,
 });
+
+export const puedeConsultarLogs = ref(false);
+export async function consultarCapacidadLogs() {
+  const token = localStorage.getItem('token');
+  puedeConsultarLogs.value = false;
+  if (!token) return false;
+  try {
+    const { data } = await axios.get(`${getApiUrl()}/verificar`, { headers: { Authorization: `Bearer ${token}` }, timeout: 5000 });
+    if (localStorage.getItem('token') !== token) return false;
+    puedeConsultarLogs.value = data.exito === true && data.data?.puede_consultar_logs === true;
+    return puedeConsultarLogs.value;
+  } catch { return false; }
+}
 
 export function tienePermiso(codigo) {
   try {
@@ -17,6 +31,7 @@ export function tienePermiso(codigo) {
 }
 
 export function guardarSesion(data) {
+  puedeConsultarLogs.value = false;
   localStorage.removeItem("token_cambio_contrasenia");
   localStorage.setItem("token", data.token);
   localStorage.setItem("login_id", data.usuario.login_id || "");
@@ -107,6 +122,6 @@ export default {
   },
 
   logout() {
-    return axios.post(`${getApiUrl()}/logout`);
+    return axios.post(`${getApiUrl()}/logout`, {}, { headers: authHeaders() });
   },
 };
