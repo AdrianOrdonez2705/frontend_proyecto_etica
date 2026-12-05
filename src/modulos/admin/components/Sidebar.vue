@@ -67,6 +67,7 @@
 import { useRouter } from "vue-router";
 import { ref, onMounted } from "vue";
 import { tienePermiso } from "../../seguridad/servicios/AuthServicio";
+import { logout } from "../../seguridad/servicios/seguridadService";
 
 const router = useRouter();
 
@@ -81,6 +82,8 @@ onMounted(() => {
 });
 
 const logoutUsuario = async () => {
+  // Revoca la sesión en el backend antes de limpiar el almacenamiento local.
+  await logout();
   localStorage.clear();
   router.push({
     name: "login",

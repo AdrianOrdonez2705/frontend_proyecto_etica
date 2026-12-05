@@ -408,7 +408,6 @@ const listaCursos = ref([]);
 onMounted(async () => {
   try {
     const codigo = route.params.codigo;
-    console.log(codigo);
     const response = await verCarrera(codigo);
     user.value = {
       codigo: response.data.data.codigo,

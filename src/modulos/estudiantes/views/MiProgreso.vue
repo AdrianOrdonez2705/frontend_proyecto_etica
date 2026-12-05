@@ -131,7 +131,6 @@ onMounted(async () => {
 
     notas.value = response.data.data.data;
   } catch (error) {
-    console.log(error);
   }
 
   cargando.value = false;

@@ -500,7 +500,6 @@ const manejarEnvio = async (e) => {
     errorMessage.value = resultado.errores || "Error desconocido";
     showErrorModal.value = true;
     if (resultado.errores) {
-      console.log("Errores backend: ", resultado.errores);
     }
   }
   Object.keys(form.value).forEach((campo) => {

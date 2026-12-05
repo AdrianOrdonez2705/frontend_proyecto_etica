@@ -135,7 +135,9 @@ async function guardarPermisos() {
       seleccionados.value,
     );
     if (respuesta.exito) {
-      exito.value = "Permisos actualizados";
+      exito.value = respuesta.pendienteAprobacion
+        ? "Solicitud enviada; otro usuario debe aprobarla"
+        : "Permisos actualizados";
     } else {
       error.value = respuesta.mensaje || "No se pudo actualizar";
     }

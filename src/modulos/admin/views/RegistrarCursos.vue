@@ -564,9 +564,6 @@ onMounted(async () => {
       docentes.value = resultado.data;
       listaCarreras.value = response.data.data;
       listaCursosActuales.value = respuesta.data.data;
-      console.log(`✅ ${listaCarreras.value.length} carreras cargados`);
-      console.log(`✅ ${docentes.value.length} docentes cargados`);
-      console.log(`✅ ${listaCursosActuales.value.length} cursos cargados`);
     } else {
       console.warn(
         "⚠️ No se pudo cargar la lista de docentes:",
@@ -581,7 +578,6 @@ onMounted(async () => {
     const resultado = await listarAulas();
     if (resultado.exito) {
       aulas.value = resultado.data;
-      console.log(`✅ ${aulas.value.length} aulas cargadas`);
     } else {
       console.warn(
         "⚠️ No se pudo cargar la lista de aulas:",

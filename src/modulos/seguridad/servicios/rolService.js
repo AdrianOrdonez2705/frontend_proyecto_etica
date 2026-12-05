@@ -39,12 +39,13 @@ export const asignarPermisos = async (id, permisos) => {
     { permisos },
     { headers: headers() },
   );
-  return response.data;
+  // 202: la operación quedó pendiente de aprobación de otro usuario (doble control).
+  return { ...response.data, pendienteAprobacion: response.status === 202 };
 };
 
 export const eliminarRol = async (id) => {
   const response = await api.delete(`/roles/${id}`, { headers: headers() });
-  return response.data;
+  return { ...response.data, pendienteAprobacion: response.status === 202 };
 };
 
 export const listarUsuarios = async () => {

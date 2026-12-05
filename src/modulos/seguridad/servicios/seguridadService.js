@@ -4,7 +4,7 @@ const getToken = () => localStorage.getItem("token");
 
 export const logout = async () => {
   try {
-    return api.post("/auth/logout", {}, { headers: { Authorization: `Bearer ${getToken() || ''}` } });
+    return await api.post("/auth/logout", {}, { headers: { Authorization: `Bearer ${getToken() || ''}` } });
   } catch (error) {
     if (error.response) {
       return error.response.data;

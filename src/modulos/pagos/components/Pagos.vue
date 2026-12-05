@@ -406,6 +406,11 @@ const openModal = (type) => {
 
 const closeModal = () => {
   activeModal.value = null;
+  // No conservar datos de tarjeta en memoria al cerrar el modal.
+  Object.keys(cardForm).forEach((campo) => {
+    cardForm[campo] = "";
+    cardErrors[campo] = "";
+  });
 };
 
 const form = reactive({
@@ -428,6 +433,7 @@ const validateField = (field) => {
   }
 };
 
+// Los datos de tarjeta solo se validan en el navegador: NO se envían al backend (pago simulado).
 const cardForm = reactive({
   cardNumber: "",
   expiryMM: "",
@@ -479,7 +485,6 @@ const submitCard = async () => {
       items.value.map((item) => item.id_materia),
     );
 
-    console.log("Inscripción creada:", data);
 
     const idInscripcion = data.data.inscripcion.id_inscripcion;
 
@@ -490,7 +495,6 @@ const submitCard = async () => {
       metodo_pago: "TARJETA",
     });
 
-    console.log("Pago realizado:", pago);
 
     mensaje.value = "Pago procesado correctamente";
     mostrarExito.value = true;
@@ -499,7 +503,6 @@ const submitCard = async () => {
   } catch (error) {
     mensaje.value = "Error en el proceso de pago";
     mostrarError.value = true;
-    console.log(error);
   }
 };
 
@@ -513,7 +516,6 @@ const procesarPagoQR = async () => {
       items.value.map((item) => item.id_materia),
     );
 
-    console.log("Inscripción creada:", data);
 
     const idInscripcion = data.data.inscripcion.id_inscripcion;
 
@@ -524,7 +526,6 @@ const procesarPagoQR = async () => {
       metodo_pago: "QR",
     });
 
-    console.log("Pago QR realizado:", pago);
 
     mensaje.value = "Pago procesado correctamente";
     mostrarExito.value = true;
@@ -534,7 +535,6 @@ const procesarPagoQR = async () => {
   } catch (error) {
     mensaje.value = "Error en el proceso de pago";
     mostrarError.value = true;
-    console.log(error);
   }
 };
 

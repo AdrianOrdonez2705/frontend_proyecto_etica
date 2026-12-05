@@ -38,33 +38,33 @@
         </p>
 
         <div class="form-group">
-          <label>Contraseña nueva</label>
-          <input
+          <CampoContrasenia
             v-model="nueva"
-            type="password"
+            label="Contraseña nueva"
             autocomplete="new-password"
-            :disabled="cargando"
+            mostrar-requisitos
+            :politica="politica"
           />
         </div>
 
         <div class="form-group">
-          <label>Confirmar contraseña nueva</label>
-          <input
+          <CampoContrasenia
             v-model="confirmar"
-            type="password"
+            label="Confirmar contraseña nueva"
             autocomplete="new-password"
-            :disabled="cargando"
           />
+          <p v-if="noCoinciden" class="error-campo" role="alert">
+            Las contraseñas no coinciden
+          </p>
         </div>
 
-        <p class="politica">
-          Mínimo 14 caracteres, al menos una mayúscula, una minúscula, un
-          número y un carácter especial (!@#$%^&*). No puedes reutilizar tu
-          contraseña actual ni las últimas contraseñas registradas.
+        <p class="nota-historial">
+          No puedes reutilizar tu contraseña actual ni las últimas contraseñas
+          registradas.
         </p>
 
         <div class="form-actions">
-          <button type="submit" :disabled="cargando">
+          <button type="submit" :disabled="cargando || !puedeEnviar">
             {{ cargando ? "Guardando..." : "Cambiar contraseña" }}
           </button>
         </div>
@@ -76,7 +76,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
+import CampoContrasenia from "../components/CampoContrasenia.vue";
+import {
+  POLITICA_POR_DEFECTO,
+  obtenerPolitica,
+  validarContrasenia,
+  cumplePolitica,
+} from "@/utils/politicaContrasenia";
 import { useRouter } from "vue-router";
 import authService, {
   guardarSesion,
@@ -89,6 +96,14 @@ const nueva = ref("");
 const confirmar = ref("");
 const error = ref("");
 const cargando = ref(false);
+const politica = ref(POLITICA_POR_DEFECTO);
+
+const noCoinciden = computed(
+  () => confirmar.value !== "" && nueva.value !== confirmar.value,
+);
+const puedeEnviar = computed(
+  () => cumplePolitica(nueva.value, politica.value) && nueva.value === confirmar.value,
+);
 
 function redirigirPorRol(nombreRol) {
   if (nombreRol === "seguridad") router.push("/seguridad");
@@ -117,28 +132,6 @@ function redirigirPorRol(nombreRol) {
   else router.push({ name: "sinAcceso" });
 }
 
-function validarPolitica(valor) {
-  const errores = [];
-  if (valor.length < 14) {
-    errores.push("La contraseña debe tener al menos 14 caracteres");
-  }
-  if (!/[A-Z]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos una letra mayúscula");
-  }
-  if (!/[a-z]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos una letra minúscula");
-  }
-  if (!/[0-9]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos un número");
-  }
-  if (!/[!@#$%^&*]/.test(valor)) {
-    errores.push(
-      "La contraseña debe contener al menos un carácter especial (!@#$%^&*)",
-    );
-  }
-  return errores;
-}
-
 function marcarExpirado() {
   localStorage.removeItem("token_cambio_contrasenia");
   error.value = "Tu sesión de cambio expiró. Inicia sesión nuevamente.";
@@ -153,9 +146,9 @@ async function guardar() {
     return;
   }
 
-  const erroresPolitica = validarPolitica(nueva.value);
-  if (erroresPolitica.length > 0) {
-    error.value = erroresPolitica.join(". ");
+  const pendientes = validarContrasenia(nueva.value, politica.value).filter((r) => !r.cumple);
+  if (pendientes.length > 0) {
+    error.value = "Falta: " + pendientes.map((r) => r.regla.toLowerCase()).join(", ");
     return;
   }
 
@@ -199,7 +192,8 @@ async function guardar() {
   }
 }
 
-onMounted(() => {
+onMounted(async () => {
+  obtenerPolitica().then((valor) => (politica.value = valor));
   const token = localStorage.getItem("token_cambio_contrasenia");
 
   if (!token) {
@@ -398,5 +392,16 @@ button:disabled {
   .cambio-card {
     padding: var(--space-6) var(--space-5);
   }
+}
+
+.error-campo {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
+}
+
+.nota-historial {
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 </style>

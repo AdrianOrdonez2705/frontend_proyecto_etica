@@ -1,6 +1,7 @@
 import axios from "axios";
 import { ref } from 'vue';
 import { API_URL } from "@/config/api.js";
+import { cerrarSesionLocal } from "@/utils/sesion";
 
 const getApiUrl = () => `${API_URL}/auth`;
 
@@ -19,6 +20,30 @@ export async function consultarCapacidadLogs() {
     puedeConsultarLogs.value = data.exito === true && data.data?.puede_consultar_logs === true;
     return puedeConsultarLogs.value;
   } catch { return false; }
+}
+
+// Revalida la sesión contra el backend una vez por carga de la aplicación.
+let sesionValidadaEnCarga = false;
+export async function validarSesionUnaVez() {
+  if (sesionValidadaEnCarga) return true;
+  const token = localStorage.getItem("token");
+  if (!token) return false;
+  try {
+    const { data } = await axios.get(`${getApiUrl()}/verificar`, {
+      headers: { Authorization: `Bearer ${token}` },
+      timeout: 5000,
+    });
+    sesionValidadaEnCarga = true;
+    puedeConsultarLogs.value = data.exito === true && data.data?.puede_consultar_logs === true;
+    return true;
+  } catch (error) {
+    if (error.response?.status === 401) {
+      cerrarSesionLocal();
+      return false;
+    }
+    // Sin conexión: no se bloquea la navegación; el backend valida cada solicitud.
+    return true;
+  }
 }
 
 export function tienePermiso(codigo) {

@@ -458,7 +458,6 @@ const confirmarCancelacion = () => {
 onMounted(async () => {
   try {
     const resp = await obtenerHistorialMateria(materiaId);
-    console.log("Historial de asistencias:", resp);
     const historial = resp.data;
 
     estudiantes.value = historial.map((est) => {
@@ -487,7 +486,6 @@ onMounted(async () => {
 });
 
 watch(todasLasFechas, (nuevasFechas) => {
-  console.log("Fechas actualizadas:", nuevasFechas);
 });
 </script>
 

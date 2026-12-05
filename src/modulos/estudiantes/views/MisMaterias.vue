@@ -153,7 +153,6 @@ const confirmarRetiro = async (curso) => {
       text: "La materia fue retirada correctamente.",
     });
   } catch (error) {
-    console.log("Error al retirar la materia:", error);
 
     await Swal.fire({
       icon: "error",
@@ -178,7 +177,6 @@ const cargarMisMaterias = async () => {
       })),
     );
   } catch (error) {
-    console.log("Error al obtener los cursos: ", error);
   }
 };
 

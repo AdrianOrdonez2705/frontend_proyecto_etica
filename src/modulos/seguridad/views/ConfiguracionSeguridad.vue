@@ -139,7 +139,10 @@ async function guardar() {
       historial_contrasenias: Number(form.value.historial_contrasenias),
     });
 
-    if (response.exito) {
+    if (response.exito && response.pendienteAprobacion) {
+      // Doble control: el cambio se aplica cuando otro usuario lo apruebe.
+      exito.value = "Solicitud enviada; otro usuario debe aprobarla";
+    } else if (response.exito) {
       form.value = {
         dias_vida_contrasenia: response.data.dias_vida_contrasenia,
         historial_contrasenias: response.data.historial_contrasenias,

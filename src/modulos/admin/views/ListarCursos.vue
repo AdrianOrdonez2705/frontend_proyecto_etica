@@ -120,18 +120,15 @@ const filteredCursos = computed(() => {
 });
 
 const actualizarCurso = async (usuarioActualizado) => {
-  console.log("Datos recibidos del modal:", usuarioActualizado);
 
   try {
     const { id_materia, ...cursoActualizado } = usuarioActualizado;
-    console.log("Datos recibidos del modal:", cursoActualizado);
     const resultado = await editarCurso(
       usuarioActualizado.id_materia,
       cursoActualizado,
     );
 
     if (resultado?.exito) {
-      console.log("curso actualizado correctamente:", resultado);
 
       cursos.value = cursos.value.map((doc) =>
         doc.id_materia === id_materia ? { ...doc, ...cursoActualizado } : doc,

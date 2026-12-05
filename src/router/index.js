@@ -11,6 +11,7 @@ import MiCuenta from "../modulos/seguridad/views/MiCuenta.vue";
 import SinAcceso from "../modulos/seguridad/views/SinAcceso.vue";
 import CambiarContraseniaVencida from "../modulos/seguridad/views/CambiarContraseniaVencida.vue";
 import ConfiguracionSeguridad from "../modulos/seguridad/views/ConfiguracionSeguridad.vue";
+import Aprobaciones from "../modulos/seguridad/views/Aprobaciones.vue";
 
 import AdminLayout from "../layouts/AdminLayout.vue";
 import ListarCarreras from "../modulos/admin/views/ListarCarreras.vue";
@@ -43,7 +44,7 @@ import NotasMateria from "../modulos/docentes/views/NotasMateria.vue";
 import AsistenciaMateria from "../modulos/docentes/views/AsistenciaMateria.vue";
 import ListarAulas from "../modulos/admin/views/ListarAulas.vue";
 
-import { tienePermiso, consultarCapacidadLogs } from "../modulos/seguridad/servicios/AuthServicio";
+import { tienePermiso, consultarCapacidadLogs, validarSesionUnaVez } from "../modulos/seguridad/servicios/AuthServicio";
 
 const routes = [
   {
@@ -141,6 +142,12 @@ const routes = [
         name: "configuracionSeguridad",
         component: ConfiguracionSeguridad,
         meta: { permiso: "seguridad.configurar" },
+      },
+      {
+        path: "aprobaciones",
+        name: "aprobaciones",
+        component: Aprobaciones,
+        meta: { permiso: "aprobaciones.ver" },
       },
       {
         path: "miCuenta",
@@ -320,6 +327,10 @@ router.beforeEach(async (to, from, next) => {
   const esPublica = to.meta?.publica === true;
 
   if (!esPublica && !token) {
+    return next("/login");
+  }
+
+  if (!esPublica && !(await validarSesionUnaVez())) {
     return next("/login");
   }
 

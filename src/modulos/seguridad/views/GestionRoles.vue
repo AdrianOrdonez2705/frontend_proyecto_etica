@@ -88,7 +88,9 @@ async function eliminar(r) {
   try {
     const respuesta = await eliminarRol(r.id_rol);
     if (respuesta.exito) {
-      exito.value = "Rol eliminado exitosamente";
+      exito.value = respuesta.pendienteAprobacion
+        ? "Solicitud enviada; otro usuario debe aprobarla"
+        : "Rol eliminado exitosamente";
       await cargar();
     } else {
       error.value = respuesta.mensaje || "No se pudo eliminar";

@@ -20,23 +20,35 @@
       <form @submit.prevent="guardar" autocomplete="off">
         <div class="grid">
           <div>
-            <label>Contraseña actual</label>
-            <input type="password" v-model="form.actual" />
+            <CampoContrasenia
+              v-model="form.actual"
+              label="Contraseña actual"
+              autocomplete="current-password"
+            />
           </div>
           <div></div>
           <div>
-            <label>Contraseña nueva</label>
-            <input type="password" v-model="form.nueva" />
+            <CampoContrasenia
+              v-model="form.nueva"
+              label="Contraseña nueva"
+              autocomplete="new-password"
+              mostrar-requisitos
+              :politica="politica"
+            />
           </div>
           <div>
-            <label>Confirmar contraseña nueva</label>
-            <input type="password" v-model="form.confirmar" />
+            <CampoContrasenia
+              v-model="form.confirmar"
+              label="Confirmar contraseña nueva"
+              autocomplete="new-password"
+            />
+            <p v-if="noCoinciden" class="error-campo" role="alert">
+              Las contraseñas no coinciden
+            </p>
           </div>
         </div>
 
-        <p class="politica">
-          Mínimo 14 caracteres, al menos una mayúscula, una minúscula, un
-          número y un carácter especial (!@#$%^&*).
+        <p class="nota-historial">
           <template v-if="estado && estado.historial_contrasenias > 0">
             No puedes reutilizar tu contraseña actual ni las últimas
             {{ estado.historial_contrasenias }} contraseñas.
@@ -50,7 +62,7 @@
         <p v-if="exito" class="exito">{{ exito }}</p>
 
         <div class="form-actions">
-          <button type="submit" :disabled="cargando">
+          <button type="submit" :disabled="cargando || !puedeEnviar">
             {{ cargando ? "Guardando..." : "Cambiar contraseña" }}
           </button>
         </div>
@@ -60,14 +72,31 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
 import authService from "../servicios/AuthServicio";
+import CampoContrasenia from "../components/CampoContrasenia.vue";
+import {
+  POLITICA_POR_DEFECTO,
+  obtenerPolitica,
+  cumplePolitica,
+} from "@/utils/politicaContrasenia";
 
 const form = ref({ actual: "", nueva: "", confirmar: "" });
 const error = ref("");
 const exito = ref("");
 const cargando = ref(false);
 const estado = ref(null);
+const politica = ref(POLITICA_POR_DEFECTO);
+
+const noCoinciden = computed(
+  () => form.value.confirmar !== "" && form.value.nueva !== form.value.confirmar,
+);
+const puedeEnviar = computed(
+  () =>
+    form.value.actual !== "" &&
+    cumplePolitica(form.value.nueva, politica.value) &&
+    form.value.nueva === form.value.confirmar,
+);
 
 async function cargarEstado() {
   try {
@@ -88,7 +117,10 @@ function formatearFecha(iso) {
   return fecha.toLocaleDateString();
 }
 
-onMounted(cargarEstado);
+onMounted(async () => {
+  politica.value = await obtenerPolitica();
+  await cargarEstado();
+});
 
 async function guardar() {
   error.value = "";
@@ -106,6 +138,10 @@ async function guardar() {
       form.value.nueva,
     );
     if (response.data.exito) {
+      // El backend revoca las sesiones anteriores y emite un token nuevo para esta.
+      if (response.data.data?.token) {
+        localStorage.setItem("token", response.data.data.token);
+      }
       exito.value = response.data.mensaje || "Contraseña actualizada";
       form.value = { actual: "", nueva: "", confirmar: "" };
       await cargarEstado();
@@ -569,7 +605,7 @@ h3:first-child {
 .nota,
 .ayuda,
 .meta,
-.politica {
+.nota-historial {
   font-size: var(--text-xs);
   color: var(--color-text-muted);
 }
@@ -585,7 +621,7 @@ h3:first-child {
   border-top: 1px solid var(--color-border);
 }
 
-.politica {
+.nota-historial {
   margin-top: var(--space-2);
   padding: var(--space-3) var(--space-4);
   background: var(--color-surface-muted);
@@ -672,5 +708,17 @@ h3:first-child {
   .form-actions .btn {
     width: 100%;
   }
+}
+
+.error-campo {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-danger, #b42318);
+}
+
+.nota-historial {
+  margin-top: var(--space-4);
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
 }
 </style>

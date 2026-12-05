@@ -73,6 +73,13 @@
         >
           Configuración de seguridad
         </router-link>
+        <router-link
+          v-if="tienePermiso('aprobaciones.ver')"
+          :to="{ name: 'aprobaciones' }"
+          class="menu-item"
+        >
+          Aprobaciones
+        </router-link>
         <router-link :to="{ name: 'miCuentaSeguridad' }" class="menu-item">
           Mi cuenta
         </router-link>

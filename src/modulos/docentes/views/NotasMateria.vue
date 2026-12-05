@@ -286,7 +286,6 @@ async function guardarEdicion() {
     ],
   };
 
-  console.log(JSON.stringify(enviar, null, 2));
 
   const response = await editarNotas(enviar);
 
@@ -310,7 +309,6 @@ async function guardarEdicion() {
 
   mensajeModal.value = response.mensaje || "Error al actualizar notas";
   mostrarError.value = true;
-  console.log(response);
 }
 
 const notasCompletas = computed(() => {
@@ -421,7 +419,6 @@ async function confirmarGuardado() {
     })),
   };
 
-  console.log(JSON.stringify(enviar, null, 2));
   mostrarModal.value = false;
 
   const response = await registrarNotas(enviar);
@@ -439,7 +436,6 @@ async function confirmarGuardado() {
 
   mensajeModal.value = response.mensaje || "Error al registrar notas";
   mostrarError.value = true;
-  console.log(response);
 }
 
 function cancelarGuardado() {

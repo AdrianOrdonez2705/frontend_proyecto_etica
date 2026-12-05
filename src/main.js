@@ -1,9 +1,16 @@
 import { createApp } from "vue";
+import axios from "axios";
+import api from "./services";
+import { registrarInterceptorSesion } from "./utils/sesion";
 import { createPinia } from "pinia";
 import piniaPluginPersistedstate from "pinia-plugin-persistedstate";
 import App from "./App.vue";
 import router from "./router";
 import "./style.css";
+
+// Ante un 401 de sesión (token vencido, revocado o usuario desactivado) se cierra la sesión local.
+registrarInterceptorSesion(axios);
+registrarInterceptorSesion(api);
 
 const app = createApp(App);
 

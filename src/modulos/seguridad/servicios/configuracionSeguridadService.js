@@ -17,5 +17,5 @@ export const actualizarConfiguracionSeguridad = async (datos) => {
   const response = await api.put("/configuracion-seguridad", datos, {
     headers: headers(),
   });
-  return response.data;
+  return { ...response.data, pendienteAprobacion: response.status === 202 };
 };

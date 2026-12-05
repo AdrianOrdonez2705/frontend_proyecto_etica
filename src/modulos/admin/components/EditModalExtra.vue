@@ -134,14 +134,12 @@ const aulaSeleccionada = ref(null);
 
 onMounted(async () => {
   const respuestasAulas = await listarAulas();
-  console.log(respuestasAulas.data);
   aulas.value = respuestasAulas.data;
 
   aulaSeleccionada.value = aulas.value.find(
     (a) => Number(a.id_aula) === Number(curso.aula_id_aula),
   );
 
-  console.log(aulaSeleccionada);
 });
 
 const errorNombre = ref("");
@@ -207,7 +205,6 @@ const guardarCambios = () => {
   if (form.value.cupo !== curso.value.cupo) cambios.cupo = form.value.cupo;
   if (form.value.monto !== curso.value.monto) cambios.monto = form.value.monto;
 
-  console.log("Datos a guardar:", cambios);
   emit("save", cambios);
   emit("close");
 };

@@ -480,7 +480,6 @@ onMounted(async () => {
     const resultado = await listarDocentes();
     if (resultado.exito) {
       docentes.value = resultado.data;
-      console.log(`✅ ${docentes.value.length} docentes cargados`);
     } else {
       console.warn(
         "⚠️ No se pudo cargar la lista de docentes:",
@@ -495,7 +494,6 @@ onMounted(async () => {
     const resultado = await listarAulas();
     if (resultado.exito) {
       aulas.value = resultado.data;
-      console.log(`✅ ${aulas.value.length} aulas cargadas`);
     } else {
       console.warn(
         "⚠️ No se pudo cargar la lista de aulas:",

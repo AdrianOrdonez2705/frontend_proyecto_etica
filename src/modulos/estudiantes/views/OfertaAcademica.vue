@@ -122,7 +122,6 @@ const abrirModal = async (curso) => {
 
     modalAbierto.value = true;
   } catch (error) {
-    console.log("Error al obtener detalle de materia:", error);
 
     selectedCurso.value = {
       ...curso,
@@ -162,13 +161,11 @@ onMounted(async () => {
     const response2 = await listarOfertaExtra();
     cursosExtracurriculares.value = response2.data.data || [];
   } catch (error) {
-    console.log("Error al obtener la oferta académica: ", error);
   }
   try {
     const response2 = await listarOfertaExtra();
     cursosExtracurriculares.value = response2.data.data || [];
   } catch (error) {
-    console.log("Error al obtener la oferta académica: ", error);
   }
 });
 </script>

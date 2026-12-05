@@ -219,7 +219,6 @@ const guardarCambios = () => {
     cambios.contrasenia = form.contrasenia;
   }
 
-  console.log("Datos a guardar:", cambios);
   emit("save", cambios);
   emit("close");
 };

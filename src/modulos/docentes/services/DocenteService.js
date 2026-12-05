@@ -12,7 +12,6 @@ export const listarMisMaterias = async (ci) => {
 
     return response;
   } catch (error) {
-    console.log("Error al listar materias del docente:", error);
 
     return {
       exito: false,
@@ -34,7 +33,6 @@ export const listarNotasMateria = async (id_materia) => {
 
     return response;
   } catch (error) {
-    console.log("Error al listar notas de la materia:", error);
 
     return {
       exito: false,
@@ -60,7 +58,6 @@ export const registrarNotas = async (datos) => {
       data: response.data.data,
     };
   } catch (error) {
-    console.log("Error al registrar notas:", error);
 
     return {
       exito: false,
@@ -88,9 +85,6 @@ export const editarNotas = async (datos) => {
       errores: response.data.errores || [],
     };
   } catch (error) {
-    console.log("Error al editar notas:", error);
-    console.log("STATUS:", error.response?.status);
-    console.log("DATA BACK:", error.response?.data);
 
     return {
       exito: false,

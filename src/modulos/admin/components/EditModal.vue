@@ -290,7 +290,6 @@ const guardarCambios = () => {
     cambios.requisitos = [...requisitosAgregados.value];
   }
 
-  console.log("Datos a guardar:", cambios);
   emit("save", cambios);
   emit("close");
 };

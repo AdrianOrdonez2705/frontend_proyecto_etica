@@ -55,10 +55,8 @@ const filteredCursos = computed(() => {
 onMounted(async () => {
   try {
     const response = await listarMisMaterias(localStorage.getItem("ci"));
-    console.log(response);
     cursos.value = response.data.data;
   } catch (error) {
-    console.log("Error al obtener los cursos: ", error);
   }
 });
 

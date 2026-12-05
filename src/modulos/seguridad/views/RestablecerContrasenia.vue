@@ -25,32 +25,28 @@
 
       <form v-else @submit.prevent="guardar">
         <div class="form-group">
-          <label>Nueva contraseña</label>
-          <input
+          <CampoContrasenia
             v-model="nueva"
-            type="password"
+            label="Nueva contraseña"
             autocomplete="new-password"
-            :disabled="cargando"
+            mostrar-requisitos
+            :politica="politica"
           />
         </div>
 
         <div class="form-group">
-          <label>Confirmar contraseña</label>
-          <input
+          <CampoContrasenia
             v-model="confirmar"
-            type="password"
+            label="Confirmar contraseña"
             autocomplete="new-password"
-            :disabled="cargando"
           />
+          <p v-if="noCoinciden" class="error-campo" role="alert">
+            Las contraseñas no coinciden
+          </p>
         </div>
 
-        <p class="politica">
-          Mínimo 14 caracteres, al menos una mayúscula, una minúscula, un
-          número y un carácter especial (!@#$%^&*).
-        </p>
-
         <div class="form-actions">
-          <button type="submit" :disabled="cargando">
+          <button type="submit" :disabled="cargando || !puedeEnviar">
             {{ cargando ? "Guardando..." : "Restablecer contraseña" }}
           </button>
         </div>
@@ -62,7 +58,14 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from "vue";
+import { ref, computed, onMounted } from "vue";
+import CampoContrasenia from "../components/CampoContrasenia.vue";
+import {
+  POLITICA_POR_DEFECTO,
+  obtenerPolitica,
+  validarContrasenia,
+  cumplePolitica,
+} from "@/utils/politicaContrasenia";
 import { useRoute, useRouter } from "vue-router";
 import authService from "../servicios/AuthServicio";
 
@@ -74,6 +77,14 @@ const nueva = ref("");
 const confirmar = ref("");
 const error = ref("");
 const cargando = ref(false);
+const politica = ref(POLITICA_POR_DEFECTO);
+
+const noCoinciden = computed(
+  () => confirmar.value !== "" && nueva.value !== confirmar.value,
+);
+const puedeEnviar = computed(
+  () => cumplePolitica(nueva.value, politica.value) && nueva.value === confirmar.value,
+);
 
 async function verificarEnlace() {
   token.value = String(route.query.token || "");
@@ -93,28 +104,6 @@ async function verificarEnlace() {
   }
 }
 
-function validarPolitica(valor) {
-  const errores = [];
-  if (valor.length < 14) {
-    errores.push("La contraseña debe tener al menos 14 caracteres");
-  }
-  if (!/[A-Z]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos una letra mayúscula");
-  }
-  if (!/[a-z]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos una letra minúscula");
-  }
-  if (!/[0-9]/.test(valor)) {
-    errores.push("La contraseña debe contener al menos un número");
-  }
-  if (!/[!@#$%^&*]/.test(valor)) {
-    errores.push(
-      "La contraseña debe contener al menos un carácter especial (!@#$%^&*)",
-    );
-  }
-  return errores;
-}
-
 async function guardar() {
   error.value = "";
 
@@ -123,9 +112,9 @@ async function guardar() {
     return;
   }
 
-  const erroresPolitica = validarPolitica(nueva.value);
-  if (erroresPolitica.length > 0) {
-    error.value = erroresPolitica.join(". ");
+  const pendientes = validarContrasenia(nueva.value, politica.value).filter((r) => !r.cumple);
+  if (pendientes.length > 0) {
+    error.value = "Falta: " + pendientes.map((r) => r.regla.toLowerCase()).join(", ");
     return;
   }
 
@@ -155,7 +144,10 @@ async function guardar() {
   }
 }
 
-onMounted(verificarEnlace);
+onMounted(() => {
+  obtenerPolitica().then((valor) => (politica.value = valor));
+  verificarEnlace();
+});
 </script>
 
 <style scoped>
@@ -345,5 +337,11 @@ button:disabled {
   .cambio-card {
     padding: var(--space-6) var(--space-5);
   }
+}
+
+.error-campo {
+  margin-top: var(--space-1);
+  font-size: var(--text-sm);
+  color: var(--color-danger);
 }
 </style>

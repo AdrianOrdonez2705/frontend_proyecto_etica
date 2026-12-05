@@ -152,17 +152,11 @@ const cargarMateriasEnCurso = async () => {
   try {
     const response = await listarMateriasEnCurso();
 
-    console.log("RESPUESTA EN_CURSO:", response);
 
     const inscripciones = response?.data?.data || [];
     materiasEnCurso.value = mapearInscripcionesAMaterias(inscripciones);
 
-    console.log("MATERIAS EN CURSO MAPEADAS:", materiasEnCurso.value);
   } catch (error) {
-    console.log(
-      "Error al obtener materias en curso:",
-      error?.response?.data || error,
-    );
     materiasEnCurso.value = [];
   }
 };
@@ -171,17 +165,11 @@ const cargarMateriasArchivadas = async () => {
   try {
     const response = await listarMateriasCulminadas();
 
-    console.log("RESPUESTA CULMINADAS:", response);
 
     const inscripciones = response?.data?.data || [];
     materiasArchivadas.value = mapearInscripcionesAMaterias(inscripciones);
 
-    console.log("MATERIAS ARCHIVADAS MAPEADAS:", materiasArchivadas.value);
   } catch (error) {
-    console.log(
-      "Error al obtener materias culminadas:",
-      error?.response?.data || error,
-    );
     materiasArchivadas.value = [];
   }
 };
