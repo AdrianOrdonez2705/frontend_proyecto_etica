@@ -328,7 +328,7 @@
         </div>
 
         <div class="modal-actions">
-          <button class="btn-pagar" @click="submitCard">Pagar</button>
+          <button class="btn-pagar" @click="submitCard" :disabled="procesandoPago">Pagar</button>
           <button class="btn-regresar" @click="closeModal">Regresar</button>
         </div>
 
@@ -347,7 +347,7 @@
 
         <div class="modal-actions">
           <button class="btn-pagar" @click="downloadQR">Descargar</button>
-          <button class="btn-pagar" @click="procesarPagoQR">
+          <button class="btn-pagar" @click="procesarPagoQR" :disabled="procesandoPago">
             Procesar pago
           </button>
           <button class="btn-regresar" @click="closeModal">Regresar</button>
@@ -366,7 +366,7 @@
     @close="mostrarExito = false"
   />
   <ModalError
-    :message="mensajeModal"
+    :message="mensaje"
     :visible="mostrarError"
     @close="mostrarError = false"
   />
@@ -380,11 +380,13 @@ import { inscribirMaterias } from "../../estudiantes/services/estudianteService"
 import { pagarInscripcion } from "../../estudiantes/services/estudianteService";
 import ModalError from "../../seguridad/components/ModalError.vue";
 import ModalExito from "../../seguridad/components/ModalExito.vue";
+import { mensajeError } from '../../../utils/erroresHttp.js';
 
 const mensaje = ref("");
 
 const mostrarExito = ref(false);
 const mostrarError = ref(false);
+const procesandoPago = ref(false);
 
 const carrito = usarCarrito();
 
@@ -478,8 +480,11 @@ const formatCardNumber = () => {
 };
 
 const submitCard = async () => {
+  if (procesandoPago.value) return;
   if (!validateAllCardFields()) return;
-
+  procesandoPago.value = true;
+  mostrarExito.value = false;
+  mostrarError.value = false;
   try {
     const data = await inscribirMaterias(
       items.value.map((item) => item.id_materia),
@@ -501,8 +506,10 @@ const submitCard = async () => {
     carrito.vaciarCarrito();
     closeModal();
   } catch (error) {
-    mensaje.value = "Error en el proceso de pago";
+    mensaje.value = mensajeError(error);
     mostrarError.value = true;
+  } finally {
+    procesandoPago.value = false;
   }
 };
 
@@ -511,6 +518,10 @@ const downloadQR = () => {
 };
 
 const procesarPagoQR = async () => {
+  if (procesandoPago.value) return;
+  procesandoPago.value = true;
+  mostrarExito.value = false;
+  mostrarError.value = false;
   try {
     const data = await inscribirMaterias(
       items.value.map((item) => item.id_materia),
@@ -533,8 +544,10 @@ const procesarPagoQR = async () => {
     carrito.vaciarCarrito();
     closeModal();
   } catch (error) {
-    mensaje.value = "Error en el proceso de pago";
+    mensaje.value = mensajeError(error);
     mostrarError.value = true;
+  } finally {
+    procesandoPago.value = false;
   }
 };
 

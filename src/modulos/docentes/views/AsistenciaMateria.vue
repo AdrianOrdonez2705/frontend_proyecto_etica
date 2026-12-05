@@ -231,6 +231,7 @@
       </button>
     </div>
   </div>
+  <ModalError :message="mensajeErrorAsistencia" :visible="mostrarErrorAsistencia" @close="mostrarErrorAsistencia = false" />
 </template>
 
 <script setup>
@@ -240,6 +241,10 @@ import {
 } from "../services/asistenciaService";
 import { ref, computed, onMounted, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
+import ModalError from '../../seguridad/components/ModalError.vue';
+import { mensajeError, textoErrorSeguro } from '../../../utils/erroresHttp.js';
+const mostrarErrorAsistencia = ref(false);
+const mensajeErrorAsistencia = ref('');
 
 const route = useRoute();
 const materiaId = route.params.id_materia;
@@ -412,6 +417,11 @@ const confirmarGuardado = async () => {
     };
 
     const resp = await registrarAsistenciaClase(materiaId, payload);
+    if (!resp?.exito) {
+      mensajeErrorAsistencia.value = textoErrorSeguro(resp?.mensaje);
+      mostrarErrorAsistencia.value = true;
+      return;
+    }
 
     estudiantes.value.forEach((est) => {
       const temp = est.asistenciasTemp[nuevaFechaActual.value];
@@ -432,7 +442,8 @@ const confirmarGuardado = async () => {
 
     cerrarModalConfirmacion();
   } catch (err) {
-    console.error(err);
+    mensajeErrorAsistencia.value = mensajeError(err);
+    mostrarErrorAsistencia.value = true;
   }
 };
 
@@ -458,6 +469,11 @@ const confirmarCancelacion = () => {
 onMounted(async () => {
   try {
     const resp = await obtenerHistorialMateria(materiaId);
+    if (!resp?.exito || !Array.isArray(resp.data)) {
+      mensajeErrorAsistencia.value = textoErrorSeguro(resp?.mensaje);
+      mostrarErrorAsistencia.value = true;
+      return;
+    }
     const historial = resp.data;
 
     estudiantes.value = historial.map((est) => {
