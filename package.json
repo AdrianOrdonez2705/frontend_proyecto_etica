@@ -8,7 +8,10 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "node --test tests/*.test.mjs",
-    "test:owasp:browser": "node scripts/verificar-owasp-navegador.mjs"
+    "test:owasp:browser": "node scripts/verificar-owasp-navegador.mjs",
+    "security:audit": "npm audit --audit-level=low --registry=https://registry.npmjs.org/ --fetch-retries=1 --fetch-timeout=30000",
+    "security:inventory": "npm ls --all",
+    "security:sbom": "npm sbom --package-lock-only --sbom-format=cyclonedx"
   },
   "dependencies": {
     "@fortawesome/fontawesome-free": "^6.5.2",

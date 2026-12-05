@@ -1,5 +1,7 @@
 # Six Seven Academy: seguridad del frontend
 
+> **Alcance académico actual: OWASP Top 10:2021, A05 y A06.** Consulta [OWASP_2021_A05_A06.md](OWASP_2021_A05_A06.md). Las referencias A02/A10:2025 de este archivo corresponden al historial inicial; cabeceras y ocultamiento de errores se presentan ahora dentro de A05:2021.
+
 Fecha: 5 de diciembre de 2026. Rama local utilizada: **`origin/jean`**.
 
 Repositorio: `frontend_proyecto_etica`, remoto `https://github.com/AdrianOrdonez2705/frontend_proyecto_etica.git`. Al comenzar, `git status --short` no mostraba cambios. No se cambió de rama ni se hicieron commits, push o despliegues. Esta implementación no modifica el backend.
