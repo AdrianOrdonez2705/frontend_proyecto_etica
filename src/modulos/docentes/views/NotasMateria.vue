@@ -159,6 +159,7 @@ const mostrarModal = ref(false);
 import ModalExito from "../../seguridad/components/ModalExito.vue";
 import ModalError from "../../seguridad/components/ModalError.vue";
 import { computed } from "vue";
+import { mensajeError } from '../../../utils/erroresHttp.js';
 import {
   listarNotasMateria,
   registrarNotas,
@@ -178,7 +179,7 @@ onMounted(async () => {
   const id_materia = route.params.id_materia;
   const response = await listarNotasMateria(id_materia);
 
-  if (!response?.data?.data) {
+  if (!Array.isArray(response?.data?.data)) {
     mensajeModal.value =
       response?.mensaje || "Error al obtener las notas de la materia";
     mostrarError.value = true;
@@ -194,35 +195,44 @@ onMounted(async () => {
 });
 
 async function procesarEnvioCertificados() {
+  if (cargandoCertificados.value) return;
   if (estudiantes.value.length === 0) return;
 
   cargandoCertificados.value = true;
+  mostrarExito.value = false;
+  mostrarError.value = false;
+  try {
+    const id_materia = route.params.id_materia;
 
-  const id_materia = route.params.id_materia;
+    const payload = {
+      id_materia: id_materia,
+      estudiantes: estudiantes.value.map((e) => ({
+        id_estudiante: e.id_estudiante,
+        nombre: e.nombre,
+        correo: e.correo,
+        promedio: calcularPromedio(e),
+      })),
+    };
 
-  const payload = {
-    id_materia: id_materia,
-    estudiantes: estudiantes.value.map((e) => ({
-      id_estudiante: e.id_estudiante,
-      nombre: e.nombre,
-      correo: e.correo,
-      promedio: calcularPromedio(e),
-    })),
-  };
+    const response = await enviarCertificadosLote(payload);
 
-  const response = await enviarCertificadosLote(payload);
+    const hayFallos = Array.isArray(response.data) && response.data.some(resultado => resultado.email_enviado === false);
+    if (response.exito && !hayFallos) {
+      mensajeModal.value =
+        response.mensaje || "Certificados enviados con éxito por correo.";
+      mostrarExito.value = true;
+    } else {
+      mensajeModal.value =
+        response.mensaje || "Hubo un problema al enviar los certificados.";
+      mostrarError.value = true;
+    }
 
-  if (response.exito) {
-    mensajeModal.value =
-      response.mensaje || "Certificados enviados con éxito por correo.";
-    mostrarExito.value = true;
-  } else {
-    mensajeModal.value =
-      response.mensaje || "Hubo un problema al enviar los certificados.";
+  } catch (error) {
+    mensajeModal.value = mensajeError(error);
     mostrarError.value = true;
+  } finally {
+    cargandoCertificados.value = false;
   }
-
-  cargandoCertificados.value = false;
 }
 
 function abrirModalEditar(estudiante) {

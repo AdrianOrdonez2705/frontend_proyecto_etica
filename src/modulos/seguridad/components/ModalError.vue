@@ -2,7 +2,7 @@
   <div v-if="visible" class="modal-backdrop">
     <div class="modal-container error-modal">
       <h2>Ocurrió un error</h2>
-      <p>{{ message }}</p>
+      <p>{{ mensajeSeguro }}</p>
       <button @click="closeModal">Aceptar</button>
     </div>
   </div>
@@ -10,11 +10,14 @@
 
 <script setup>
 import { defineProps, defineEmits } from "vue";
+import { computed } from 'vue';
+import { mensajeModalSeguro } from '../../../utils/erroresHttp.js';
 
 const props = defineProps({
-  message: { type: String, default: "Ha ocurrido un error" },
+  message: { type: [String, Array, Object], default: "Ha ocurrido un error" },
   visible: { type: Boolean, default: false },
 });
+const mensajeSeguro = computed(() => mensajeModalSeguro(props.message));
 
 const emit = defineEmits(["close"]);
 
