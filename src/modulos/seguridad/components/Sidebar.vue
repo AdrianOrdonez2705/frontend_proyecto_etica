@@ -6,7 +6,7 @@
     <div class="sidebar-content">
       <div class="profile-section">
         <div class="profile-img">
-          <img src="/src/assets/logo.png" alt="Logo" />
+          <img src="@/assets/logo.png" alt="Logo" />
         </div>
         <div class="profile-info">
           <div class="titulo">SixSeven</div>
@@ -17,7 +17,7 @@
       <div class="user-section">
         <div class="user-icon">
           <img
-            src="https://cdn-icons-png.flaticon.com/512/149/149071.png"
+            src="@/assets/usuario.png"
             alt="Usuario"
           />
         </div>

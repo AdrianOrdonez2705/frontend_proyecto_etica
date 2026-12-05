@@ -2,7 +2,7 @@
   <div class="login-container">
     <div class="login-card">
       <div class="login-left">
-        <img src="/src/assets/logo.png" alt="Logo" class="login-logo" />
+        <img src="@/assets/logo.png" alt="Logo" class="login-logo" />
       </div>
       <div class="login-right">
         <div class="title-container">

@@ -342,7 +342,7 @@
     <div class="modal" v-if="activeModal === 'qr'">
       <div class="modal-body qr-modal-body">
         <div class="qr-container">
-          <img src="/src/assets/qrcode.png" alt="QR" />
+          <img src="@/assets/qrcode.png" alt="QR" />
         </div>
 
         <div class="modal-actions">
