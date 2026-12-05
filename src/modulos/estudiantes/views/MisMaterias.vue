@@ -45,7 +45,8 @@
 <script setup>
 import SearchBar from "../components/SearchBar.vue";
 import { ref, computed, onMounted } from "vue";
-import Swal from "sweetalert2";
+// Build sin CSS embebido: el bundle por defecto inyecta un <style> que la CSP bloquea.
+import Swal from "sweetalert2/dist/sweetalert2.esm.js";
 import { useRouter } from "vue-router";
 import {
   listarMisMaterias,

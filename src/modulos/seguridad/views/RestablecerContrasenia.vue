@@ -87,7 +87,16 @@ const puedeEnviar = computed(
 );
 
 async function verificarEnlace() {
-  token.value = String(route.query.token || "");
+  // El enlace del correo trae el token en el fragmento (#token=...), que el
+  // navegador nunca envía a servidores ni a la cabecera Referer. Se acepta
+  // ?token= solo por compatibilidad con enlaces emitidos antes del cambio.
+  const fragmento = new URLSearchParams(String(route.hash || "").replace(/^#/, ""));
+  token.value = String(fragmento.get("token") || route.query.token || "");
+
+  // Se quita el token de la barra de direcciones y del historial de inmediato.
+  if (route.hash || route.query.token) {
+    router.replace({ path: route.path });
+  }
 
   if (!token.value) {
     estado.value = "invalido";

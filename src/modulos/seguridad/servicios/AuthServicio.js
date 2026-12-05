@@ -134,8 +134,9 @@ export default {
   },
 
   verificarTokenRecuperacion(token) {
-    return axios.get(`${getApiUrl()}/recuperar-contrasenia/verificar`, {
-      params: { token },
+    // El token viaja en el cuerpo (POST), nunca en la URL (CWE-598).
+    return axios.post(`${getApiUrl()}/recuperar-contrasenia/verificar`, {
+      token,
     });
   },
 
