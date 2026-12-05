@@ -32,6 +32,21 @@ const mensajes = { APLICACION_INICIADA: 'La aplicación inició correctamente.',
 const mensaje = fila => mensajes[fila.tipo_evento] || texto(fila.tipo_evento) || 'No disponible';
 const motivo = fila => ({ CONTRASENIA_INCORRECTA: 'Contraseña incorrecta', USUARIO_NO_VALIDO: 'Cuenta no identificada', DESAFIO_INVALIDO: 'Verificación inválida', CORREO_MFA: 'Servicio de correo no disponible' }[fila.metadatos?.codigo] || (fila.metadatos?.estado_http ? 'Respuesta HTTP ' + fila.metadatos.estado_http : 'No disponible'));
 const rol = (fila, campo) => fila.metadatos?.[campo] == null ? 'Ninguno' : (fila.nombres_roles?.[String(fila.metadatos[campo])] || 'ID ' + fila.metadatos[campo]);
+function informacionHttp(fila) {
+  const { metodo, ruta, estado_http, duracion_ms } = fila.metadatos || {};
+  const campos = [
+    ['Método HTTP', metodo],
+    ['Patrón de ruta', ruta],
+    ['Estado HTTP', estado_http],
+    ['Duración', Number.isInteger(duracion_ms) ? `${duracion_ms} ms` : null],
+  ].filter(([, valor]) => valor != null);
+  if (campos.length && fila.correlacion_id) campos.push(['ID de correlación', fila.correlacion_id]);
+  return campos;
+}
+function tieneCambioDeRol(fila) {
+  const datos = fila.metadatos || {};
+  return Object.hasOwn(datos, 'rol_anterior') && Object.hasOwn(datos, 'rol_nuevo');
+}
 function mensajeFallo(err) {
   if (err.response?.status === 401) return 'Tu sesión venció. Inicia sesión para continuar.';
   if (err.response?.status === 403) return 'Tu cuenta ya no tiene acceso a estos registros.';
@@ -129,8 +144,6 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
                       <div><dt>Actor</dt><dd>{{ actor(detalle) }}</dd></div>
                       <div><dt>Cuenta o recurso afectado</dt><dd>{{ recurso(detalle) }}</dd></div>
                       <div><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
-                      <div v-if="Object.hasOwn(detalle.metadatos || {}, 'rol_anterior')"><dt>Rol anterior</dt><dd>{{ rol(detalle, 'rol_anterior') }}</dd></div>
-                      <div v-if="Object.hasOwn(detalle.metadatos || {}, 'rol_nuevo')"><dt>Rol nuevo</dt><dd>{{ rol(detalle, 'rol_nuevo') }}</dd></div>
                       <div><dt>Identificador del evento</dt><dd>{{ detalle.id }}</dd></div>
                       <div v-if="detalle.ip_hash"><dt>Huella de red</dt><dd>{{ detalle.ip_hash }}</dd></div>
                       <div v-if="detalle.identificador_hash"><dt>Huella del identificador</dt><dd>{{ detalle.identificador_hash }}</dd></div>
@@ -143,6 +156,21 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
                       <div v-if="detalle.ip_origen || detalle.actor_ci || ['http', 'autenticacion'].includes(detalle.origen)"><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
                     </template>
                   </dl>
+                  <section v-if="informacionHttp(detalle).length" class="detalle-seccion">
+                    <h3>Información técnica</h3>
+                    <dl>
+                      <div v-for="[campo, valor] in informacionHttp(detalle)" :key="campo">
+                        <dt>{{ campo }}</dt><dd>{{ valor }}</dd>
+                      </div>
+                    </dl>
+                  </section>
+                  <section v-if="tieneCambioDeRol(detalle)" class="detalle-seccion">
+                    <h3>Cambios realizados</h3>
+                    <table class="tabla-cambios" aria-label="Cambios realizados">
+                      <thead><tr><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead>
+                      <tbody><tr><th scope="row">Rol</th><td>{{ rol(detalle, 'rol_anterior') }}</td><td>{{ rol(detalle, 'rol_nuevo') }}</td></tr></tbody>
+                    </table>
+                  </section>
                 </div>
               </td></tr>
             </template>
@@ -198,4 +226,7 @@ dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(-
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
 @media (max-width: 1200px) { .filtros { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 600px) { .cabecera, .barra, .paginacion { flex-direction: column; align-items: flex-start; } .cabecera h1 { font-size: var(--text-h2); } .filtros { grid-template-columns: minmax(0, 1fr); padding: var(--space-4); } .acciones-filtro { grid-column: auto; flex-wrap: wrap; } .tabla { min-width: 950px; } dl { grid-template-columns: minmax(0, 1fr); } .detalle-contenido { max-width: 280px; } .paginacion { align-items: stretch; } .paginacion div { justify-content: space-between; } }
+.detalle-seccion { margin-top: 1rem; }
+.detalle-seccion h3 { margin: 0 0 .5rem; }
+.tabla-cambios { width: 100%; border-collapse: collapse; }
 </style>
