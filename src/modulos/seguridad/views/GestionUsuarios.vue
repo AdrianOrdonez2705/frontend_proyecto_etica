@@ -94,6 +94,7 @@ import {
   desbloquearUsuario,
 } from "../servicios/rolService";
 import { tienePermiso } from "../servicios/AuthServicio";
+import { cerrarSesionLocal } from "../../../utils/sesion";
 
 const usuarios = ref([]);
 const roles = ref([]);
@@ -149,17 +150,22 @@ async function cargar() {
 }
 
 async function eliminar(u) {
-  if (
-    !confirm(
-      `¿Eliminar al usuario ${nombreCompleto(u)} (${u.ci})? Esta acción lo desactiva.`,
-    )
-  ) {
+  const esPropio = String(u.ci) === localStorage.getItem("ci");
+  const mensajeConfirmacion = esPropio
+    ? `¿Eliminar tu propia cuenta (${u.ci})? Se cerrará tu sesión y no podrás volver a ingresar con esta cuenta.`
+    : `¿Eliminar al usuario ${nombreCompleto(u)} (${u.ci})? Esta acción lo desactiva.`;
+  if (!confirm(mensajeConfirmacion)) {
     return;
   }
   error.value = "";
   exito.value = "";
   try {
     const respuesta = await eliminarUsuario(u.ci);
+    if (respuesta.exito && respuesta.data?.propio === true) {
+      // cerrarSesionLocal limpia el almacenamiento y redirige a /login.
+      cerrarSesionLocal();
+      return;
+    }
     if (respuesta.exito) {
       exito.value = "Usuario eliminado exitosamente";
       await cargar();

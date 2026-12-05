@@ -152,7 +152,12 @@ const vistaPrevia = computed(() => {
   const rol = rolesDisponibles.value.find(
     (r) => String(r.id_rol) === String(form.value.rol_id_rol),
   );
-  const sufijos = { estudiante: "est", docente: "doc", administrador: "adm" };
+  const sufijos = {
+    estudiante: "est",
+    docente: "doc",
+    administrador: "adm",
+    seguridad: "osi",
+  };
   const sufijo = rol ? sufijos[rol.rol] || "" : "";
   if (!sufijo) return "";
   return (
@@ -167,9 +172,7 @@ async function cargarRoles() {
   try {
     const respuesta = await listarRoles();
     if (respuesta.exito) {
-      rolesDisponibles.value = (respuesta.data || []).filter(
-        (r) => r.rol !== "seguridad",
-      );
+      rolesDisponibles.value = respuesta.data || [];
     }
   } catch (err) {
     error.value =

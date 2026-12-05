@@ -49,6 +49,37 @@
         </p>
       </section>
 
+      <section v-if="puedeCambiarRol" class="cambio-rol">
+        <h3>Cambiar rol</h3>
+        <label>
+          Nuevo rol
+          <select v-model="nuevoRolId" :disabled="cambiandoRol">
+            <option value="" disabled>Selecciona un rol</option>
+            <option
+              v-for="r in rolesDestino"
+              :key="r.id_rol"
+              :value="String(r.id_rol)"
+            >
+              {{ r.rol }}
+            </option>
+          </select>
+        </label>
+        <p class="advertencia">
+          Cambiar el rol genera un nuevo login de usuario y elimina
+          permanentemente las inscripciones, materias, notas, asistencias,
+          certificados, pagos y facturas del usuario. El correo y la contraseña
+          se mantienen. Esta acción no se puede deshacer.
+        </p>
+        <button
+          type="button"
+          class="btn-desbloquear"
+          :disabled="!nuevoRolId || cambiandoRol"
+          @click="cambiarRol"
+        >
+          {{ cambiandoRol ? "Cambiando..." : "Cambiar rol" }}
+        </button>
+      </section>
+
       <h3>Datos editables</h3>
       <form @submit.prevent="guardar">
         <div class="grid">
@@ -110,14 +141,17 @@
 
 <script setup>
 import { ref, computed, onMounted } from "vue";
-import { useRoute } from "vue-router";
+import { useRoute, useRouter } from "vue-router";
 import {
   verUsuario,
   verAcademico,
   editarUsuario,
   desbloquearUsuario,
+  listarRoles,
+  cambiarRolUsuario,
 } from "../servicios/rolService";
 import { tienePermiso } from "../servicios/AuthServicio";
+import { cerrarSesionLocal } from "../../../utils/sesion";
 
 const route = useRoute();
 const usuario = ref(null);
@@ -128,6 +162,75 @@ const exito = ref("");
 const cargando = ref(false);
 const desbloqueando = ref(false);
 const puedeDesbloquear = tienePermiso("usuarios.desbloquear");
+
+const router = useRouter();
+const ROLES_CON_LOGIN_ID = ["estudiante", "docente", "administrador", "seguridad"];
+const puedeCambiarRol =
+  tienePermiso("usuarios.cambiar_rol") &&
+  localStorage.getItem("rol") === "seguridad";
+const roles = ref([]);
+const nuevoRolId = ref("");
+const cambiandoRol = ref(false);
+
+const rolesDestino = computed(() => {
+  const actual = usuario.value?.rol?.id_rol;
+  return roles.value.filter(
+    (r) =>
+      ROLES_CON_LOGIN_ID.includes(r.rol) && String(r.id_rol) !== String(actual),
+  );
+});
+
+async function cargarRoles() {
+  if (!puedeCambiarRol) return;
+  try {
+    const respuesta = await listarRoles();
+    if (respuesta.exito) roles.value = respuesta.data || [];
+  } catch {
+    roles.value = [];
+  }
+}
+
+async function cambiarRol() {
+  const destino = roles.value.find(
+    (r) => String(r.id_rol) === String(nuevoRolId.value),
+  );
+  if (!usuario.value || !destino) return;
+  const rolActual = usuario.value.rol ? usuario.value.rol.rol : "";
+  if (
+    !window.confirm(
+      `¿Cambiar el rol de ${usuario.value.login_id} de ${rolActual} a ${destino.rol}? Esta acción no se puede deshacer.`,
+    )
+  ) {
+    return;
+  }
+
+  error.value = "";
+  exito.value = "";
+  cambiandoRol.value = true;
+  try {
+    const respuesta = await cambiarRolUsuario(
+      usuario.value.ci,
+      Number(nuevoRolId.value),
+    );
+    const data = respuesta.data || {};
+    if (data.propio === true) {
+      cerrarSesionLocal();
+      router.push("/login");
+      return;
+    }
+    exito.value =
+      `Rol actualizado. Nuevo login: ${data.login_id_nuevo}.` +
+      (data.correo_enviado === false
+        ? " No se pudo enviar el correo de notificación."
+        : "");
+    nuevoRolId.value = "";
+    await cargar();
+  } catch (err) {
+    error.value = err.response?.data?.mensaje || "No se pudo cambiar el rol";
+  } finally {
+    cambiandoRol.value = false;
+  }
+}
 
 function formatearFecha(iso) {
   if (!iso) return "";
@@ -219,7 +322,10 @@ async function desbloquear() {
   }
 }
 
-onMounted(cargar);
+onMounted(() => {
+  cargar();
+  cargarRoles();
+});
 </script>
 
 <style scoped>
@@ -641,6 +747,7 @@ h3:first-child {
 }
 
 .estado-acceso,
+.cambio-rol,
 .bloque {
   display: flex;
   flex-direction: column;
@@ -660,7 +767,27 @@ h3:first-child {
   color: var(--color-text-secondary);
 }
 
-.estado-acceso h3 {
+.estado-acceso h3,
+.cambio-rol h3 {
+  margin: 0;
+}
+
+.cambio-rol label {
+  width: 100%;
+  max-width: 320px;
+}
+
+.cambio-rol select {
+  height: 40px;
+  padding: 0 var(--space-3);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  color: var(--color-text);
+}
+
+.cambio-rol .advertencia {
   margin: 0;
 }
 

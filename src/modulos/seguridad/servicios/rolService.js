@@ -84,6 +84,15 @@ export const eliminarUsuario = async (ci) => {
   return response.data;
 };
 
+export const cambiarRolUsuario = async (ci, rol_id_rol) => {
+  const response = await api.patch(
+    `/usuarios/${ci}/rol`,
+    { rol_id_rol },
+    { headers: headers() },
+  );
+  return response.data;
+};
+
 export const desbloquearUsuario = async (ci) => {
   const response = await api.post(
     `/usuarios/${ci}/desbloquear`,
