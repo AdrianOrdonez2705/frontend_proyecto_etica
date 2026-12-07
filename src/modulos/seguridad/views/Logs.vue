@@ -12,6 +12,7 @@ const tipos = {
   ROL_CREADO: 'Rol creado', ROL_EDITADO: 'Rol editado', ROL_ELIMINADO: 'Rol eliminado', ROL_ASIGNADO: 'Rol asignado', USUARIO_CREADO: 'Usuario creado',
   PRIVILEGIOS_MODIFICADOS: 'Privilegios modificados', POLITICA_MODIFICADA: 'Política de seguridad modificada',
   PROCESO_ETAPA: 'Etapa confirmada', PROCESO_COMPLETADO: 'Proceso completado', PROCESO_PARCIAL: 'Proceso parcial', PROCESO_RECHAZADO: 'Proceso rechazado',
+  USUARIOS_CONSULTADOS: 'Consulta de usuarios',
   ERROR_EJECUCION: 'Error de ejecución', DEPENDENCIA_NO_DISPONIBLE: 'Servicio no disponible', APLICACION_INICIADA: 'Aplicación iniciada', RETENCION_APLICADA: 'Retención aplicada',
 };
 const filas = ref([]), cargando = ref(true), error = ref(''), filtrosError = ref('');
@@ -21,7 +22,6 @@ const abierto = ref(null), detalle = ref(null), detalleError = ref(''), cargando
 let peticion, peticionDetalle;
 let temporizadorFiltros, limpiando = false;
 const categoriaActual = computed(() => filtrosAplicados.value.categoria || '');
-const columnas = computed(() => categoriaActual.value === 'APLICACION' ? 5 : 7);
 const formatoFecha = new Intl.DateTimeFormat('es-BO', { timeZone: 'America/La_Paz', dateStyle: 'medium', timeStyle: 'medium' });
 const fecha = valor => formatoFecha.format(new Date(valor));
 const texto = valor => (tipos[valor] || { EXITO: 'Éxito', FALLO: 'Fallo', DENEGADO: 'Denegado', PARCIAL: 'Parcial', PENDIENTE: 'Pendiente', INFO: 'Información', ADVERTENCIA: 'Advertencia', ERROR: 'Error', CRITICO: 'Crítico', SEGURIDAD: 'Seguridad', APLICACION: 'Aplicación' }[valor] || valor?.replaceAll('_', ' ').toLowerCase());
@@ -30,22 +30,54 @@ const actor = fila => fila.actor_ci || (fila.origen === 'servidor' || fila.orige
 const recurso = fila => fila.recurso_tipo ? `${texto(fila.recurso_tipo)}${fila.recurso_id ? ' · ' + fila.recurso_id : ''}` : 'No disponible';
 const mensajes = { APLICACION_INICIADA: 'La aplicación inició correctamente.', ERROR_EJECUCION: 'Ocurrió un error al procesar la solicitud.', DEPENDENCIA_NO_DISPONIBLE: 'Un servicio necesario no está disponible.', PROCESO_ETAPA: 'Se completó una etapa del proceso.', PROCESO_COMPLETADO: 'El proceso terminó correctamente.', PROCESO_PARCIAL: 'El proceso terminó parcialmente.', PROCESO_RECHAZADO: 'No se pudo completar el proceso.', RETENCION_APLICADA: 'Se aplicó la retención de registros.' };
 const mensaje = fila => mensajes[fila.tipo_evento] || texto(fila.tipo_evento) || 'No disponible';
+const accionesProceso = {
+  inscripcion: 'Crear inscripción', pago_simulado: 'Procesar pago simulado',
+  certificados: 'Emitir certificados', actualizacion_academica: 'Actualizar estados académicos',
+};
+const accionesEtapa = {
+  CABECERA_INSCRIPCION: 'Crear inscripción', MATERIA_INSCRITA: 'Registrar materia',
+  FACTURA_CREADA: 'Crear factura', PAGO_SIMULADO_PERSISTIDO: 'Registrar pago simulado',
+  INSCRIPCION_ACTUALIZADA: 'Actualizar inscripción', ESTADO_INSCRIPCION_MODIFICADO: 'Cambiar estado de inscripción',
+  CERTIFICADO_ENVIADO: 'Enviar certificado', RETIRO_CORREGIDO: 'Corregir retiro',
+  MATERIA_ACTIVADA: 'Activar materia', MATERIA_FINALIZADA: 'Finalizar materia',
+};
+function accionAplicacion(fila) {
+  const etapa = fila.etapa || fila.metadatos?.etapa;
+  if (fila.tipo_evento === 'PROCESO_ETAPA' && accionesEtapa[etapa]) return accionesEtapa[etapa];
+  return (fila.tipo_evento.startsWith('PROCESO_') && accionesProceso[fila.origen]) || texto(fila.tipo_evento);
+}
+function actorAplicacion(fila) {
+  if (fila.actor_ci) return fila.actor_nombre || fila.actor_ci;
+  return esInterno(fila) ? 'Sistema' : 'Sin identificar';
+}
+function esInterno(fila) {
+  return !fila.actor_ci && !fila.ip_origen && !fila.metadatos?.metodo
+    && ['servidor', 'retencion', 'actualizacion_academica'].includes(fila.origen);
+}
 const motivo = fila => ({ CONTRASENIA_INCORRECTA: 'Contraseña incorrecta', USUARIO_NO_VALIDO: 'Cuenta no identificada', DESAFIO_INVALIDO: 'Verificación inválida', CORREO_MFA: 'Servicio de correo no disponible' }[fila.metadatos?.codigo] || (fila.metadatos?.estado_http ? 'Respuesta HTTP ' + fila.metadatos.estado_http : 'No disponible'));
 const rol = (fila, campo) => fila.metadatos?.[campo] == null ? 'Ninguno' : (fila.nombres_roles?.[String(fila.metadatos[campo])] || 'ID ' + fila.metadatos[campo]);
 function informacionHttp(fila) {
-  const { metodo, ruta, estado_http, duracion_ms } = fila.metadatos || {};
+  const { metodo, ruta, estado_http, duracion_ms, inicio_en, fin_en, cliente } = fila.metadatos || {};
   const campos = [
     ['Método HTTP', metodo],
     ['Patrón de ruta', ruta],
     ['Estado HTTP', estado_http],
     ['Duración', Number.isInteger(duracion_ms) ? `${duracion_ms} ms` : null],
   ].filter(([, valor]) => valor != null);
+  if (fila.categoria === 'APLICACION') {
+    if (inicio_en && Number.isFinite(Date.parse(inicio_en))) campos.push(['Inicio', fecha(inicio_en)]);
+    if (fin_en && Number.isFinite(Date.parse(fin_en))) campos.push(['Fin', fecha(fin_en)]);
+    if (cliente) campos.push(['Tipo de cliente', cliente]);
+  }
   if (campos.length && fila.correlacion_id) campos.push(['ID de correlación', fila.correlacion_id]);
   return campos;
 }
 function tieneCambioDeRol(fila) {
   const datos = fila.metadatos || {};
   return Object.hasOwn(datos, 'rol_anterior') && Object.hasOwn(datos, 'rol_nuevo');
+}
+function tieneCambioDeEstado(fila) {
+  return fila.categoria === 'APLICACION' && fila.metadatos?.estado_anterior && fila.metadatos?.estado_nuevo;
 }
 function mensajeFallo(err) {
   if (err.response?.status === 401) return 'Tu sesión venció. Inicia sesión para continuar.';
@@ -128,11 +160,35 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
       <div v-else class="table-scroll" tabindex="0" aria-label="Tabla de registros, desplazable horizontalmente">
         <table class="tabla" :class="{ 'tabla-mixta': categoriaActual === '' }">
           <caption class="sr-only">Eventos de seguridad y aplicación. Fechas en hora de La Paz.</caption>
-          <thead><tr><th scope="col">Fecha y hora</th><th v-if="categoriaActual === 'APLICACION'" scope="col">Módulo o servicio</th><th scope="col">Evento</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Actor</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Cuenta o recurso afectado</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">IP de origen</th><th v-if="categoriaActual !== 'APLICACION'" scope="col">Resultado</th><th v-if="categoriaActual === 'APLICACION'" scope="col">Mensaje breve</th><th scope="col">Detalle</th></tr></thead>
+          <thead><tr>
+            <th scope="col">Fecha y hora</th>
+            <th scope="col">{{ categoriaActual === 'APLICACION' ? 'Acción' : 'Evento' }}</th>
+            <th v-if="categoriaActual === 'APLICACION'" scope="col">Entidad o recurso</th>
+            <th scope="col">Actor</th>
+            <th v-if="categoriaActual !== 'APLICACION'" scope="col">Cuenta o recurso afectado</th>
+            <th scope="col">IP de origen</th>
+            <th scope="col">Resultado</th>
+            <th scope="col">Detalle</th>
+          </tr></thead>
           <tbody>
             <template v-for="fila in filas" :key="fila.id">
-              <tr><td class="fecha"><time :datetime="fila.creado_en">{{ fecha(fila.creado_en) }}</time></td><td v-if="categoriaActual === 'APLICACION'">{{ modulo(fila.origen) }}</td><td class="evento"><span class="categoria">{{ texto(fila.categoria) }}</span><strong>{{ texto(fila.tipo_evento) }}</strong></td><td v-if="categoriaActual !== 'APLICACION'" class="actor">{{ actor(fila) }}</td><td v-if="categoriaActual !== 'APLICACION'">{{ recurso(fila) }}</td><td v-if="categoriaActual !== 'APLICACION'" class="direccion-ip">{{ fila.ip_origen || 'No disponible' }}</td><td v-if="categoriaActual !== 'APLICACION'"><span class="badge" :class="['estado-' + fila.resultado]">{{ texto(fila.resultado) }}</span></td><td v-if="categoriaActual === 'APLICACION'">{{ mensaje(fila) }}</td><td><button class="btn-pequeno" :aria-expanded="abierto === fila.id" :aria-controls="'detalle-' + fila.id" :aria-label="(abierto === fila.id ? 'Ocultar' : 'Ver') + ' detalle de ' + texto(fila.tipo_evento)" @click="verDetalle(fila.id)">{{ abierto === fila.id ? 'Ocultar' : 'Ver detalle' }}</button></td></tr>
-              <tr v-if="abierto === fila.id" :id="'detalle-' + fila.id"><td :colspan="columnas" class="detalle">
+              <tr>
+                <td class="fecha"><time :datetime="fila.creado_en">{{ fecha(fila.creado_en) }}</time></td>
+                <template v-if="categoriaActual === 'APLICACION'">
+                  <td class="evento"><span class="categoria">{{ modulo(fila.origen) }}</span><strong>{{ accionAplicacion(fila) }}</strong></td>
+                  <td>{{ fila.recurso_tipo ? recurso(fila) : modulo(fila.origen) }}</td>
+                  <td class="actor">{{ actorAplicacion(fila) }}</td>
+                </template>
+                <template v-else>
+                  <td class="evento"><span class="categoria">{{ texto(fila.categoria) }}</span><strong>{{ texto(fila.tipo_evento) }}</strong></td>
+                  <td class="actor">{{ actor(fila) }}</td>
+                  <td>{{ recurso(fila) }}</td>
+                </template>
+                <td class="direccion-ip">{{ fila.ip_origen || (categoriaActual === 'APLICACION' && esInterno(fila) ? 'No aplica' : 'No disponible') }}</td>
+                <td><span class="badge" :class="['estado-' + fila.resultado]">{{ texto(fila.resultado) }}</span></td>
+                <td><button class="btn-pequeno" :aria-expanded="abierto === fila.id" :aria-controls="'detalle-' + fila.id" :aria-label="(abierto === fila.id ? 'Ocultar' : 'Ver') + ' detalle de ' + (categoriaActual === 'APLICACION' ? accionAplicacion(fila) : texto(fila.tipo_evento))" @click="verDetalle(fila.id)">{{ abierto === fila.id ? 'Ocultar' : 'Ver detalle' }}</button></td>
+              </tr>
+              <tr v-if="abierto === fila.id" :id="'detalle-' + fila.id"><td colspan="7" class="detalle">
                 <p v-if="cargandoDetalle" role="status">Cargando detalle…</p>
                 <p v-else-if="detalleError" class="error" role="alert">{{ detalleError }}</p>
                 <div v-else-if="detalle" class="detalle-contenido">
@@ -149,11 +205,13 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
                       <div v-if="detalle.identificador_hash"><dt>Huella del identificador</dt><dd>{{ detalle.identificador_hash }}</dd></div>
                     </template>
                     <template v-else>
-                      <div v-if="detalle.metadatos?.codigo || detalle.metadatos?.estado_http"><dt>Código de error</dt><dd>{{ detalle.metadatos?.codigo || 'HTTP ' + detalle.metadatos.estado_http }}</dd></div>
+                      <div><dt>Acción</dt><dd>{{ accionAplicacion(detalle) }}</dd></div>
+                      <div><dt>Resumen</dt><dd>{{ mensaje(detalle) }}</dd></div>
+                      <div v-if="detalle.metadatos?.codigo || detalle.metadatos?.estado_http >= 400"><dt>Código de error</dt><dd>{{ detalle.metadatos?.codigo || 'HTTP ' + detalle.metadatos.estado_http }}</dd></div>
                       <div><dt>Resultado</dt><dd>{{ texto(detalle.resultado) }}</dd></div>
                       <div v-if="detalle.recurso_tipo"><dt>Recurso afectado</dt><dd>{{ recurso(detalle) }}</dd></div>
-                      <div v-if="detalle.actor_ci || detalle.ip_origen || ['servidor', 'retencion', 'http', 'autenticacion'].includes(detalle.origen)"><dt>Actor</dt><dd>{{ actor(detalle) }}</dd></div>
-                      <div v-if="detalle.ip_origen || detalle.actor_ci || ['http', 'autenticacion'].includes(detalle.origen)"><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
+                      <div><dt>Actor</dt><dd>{{ actorAplicacion(detalle) }}</dd></div>
+                      <div v-if="!esInterno(detalle) && (detalle.ip_origen || detalle.actor_ci || detalle.metadatos?.metodo || detalle.origen === 'http')"><dt>IP de origen</dt><dd>{{ detalle.ip_origen || 'No disponible' }}</dd></div>
                     </template>
                   </dl>
                   <section v-if="informacionHttp(detalle).length" class="detalle-seccion">
@@ -164,11 +222,14 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
                       </div>
                     </dl>
                   </section>
-                  <section v-if="tieneCambioDeRol(detalle)" class="detalle-seccion">
+                  <section v-if="tieneCambioDeRol(detalle) || tieneCambioDeEstado(detalle)" class="detalle-seccion">
                     <h3>Cambios realizados</h3>
                     <table class="tabla-cambios" aria-label="Cambios realizados">
                       <thead><tr><th scope="col">Campo</th><th scope="col">Antes</th><th scope="col">Después</th></tr></thead>
-                      <tbody><tr><th scope="row">Rol</th><td>{{ rol(detalle, 'rol_anterior') }}</td><td>{{ rol(detalle, 'rol_nuevo') }}</td></tr></tbody>
+                      <tbody>
+                        <tr v-if="tieneCambioDeRol(detalle)"><th scope="row">Rol</th><td>{{ rol(detalle, 'rol_anterior') }}</td><td>{{ rol(detalle, 'rol_nuevo') }}</td></tr>
+                        <tr v-if="tieneCambioDeEstado(detalle)"><th scope="row">Estado de inscripción</th><td>{{ texto(detalle.metadatos.estado_anterior) }}</td><td>{{ texto(detalle.metadatos.estado_nuevo) }}</td></tr>
+                      </tbody>
                     </table>
                   </section>
                 </div>
