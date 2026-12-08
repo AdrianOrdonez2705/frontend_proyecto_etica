@@ -3,18 +3,28 @@ import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue';
 import { listarLogs, obtenerLog } from '../servicios/logService';
 
 const borrador = reactive({ categoria: '', tipo_evento: '', resultado: '', desde: '', hasta: '' });
-const resultados = ['EXITO', 'FALLO', 'DENEGADO', 'PARCIAL', 'PENDIENTE'];
-const tipos = {
+const resultadosPorCategoria = {
+  '': ['EXITO', 'FALLO', 'DENEGADO', 'PARCIAL', 'PENDIENTE'],
+  SEGURIDAD: ['EXITO', 'FALLO', 'DENEGADO', 'PENDIENTE'],
+  APLICACION: ['EXITO', 'FALLO', 'PARCIAL'],
+};
+const tiposSeguridad = {
   SESION_INICIADA: 'Sesión iniciada', CIERRE_SOLICITADO: 'Cierre de sesión solicitado', CREDENCIALES_RECHAZADAS: 'Credenciales rechazadas',
   MFA_PENDIENTE: 'Verificación pendiente', MFA_RECHAZADO: 'Verificación rechazada', MFA_REENVIADO: 'Código de verificación reenviado',
   CAMBIO_CONTRASENIA_REQUERIDO: 'Cambio de contraseña requerido', CONTRASENIA_CAMBIADA: 'Contraseña cambiada',
   CUENTA_BLOQUEADA: 'Cuenta bloqueada', IP_BLOQUEADA: 'Red bloqueada', ACCESO_DENEGADO: 'Acceso denegado', CUENTA_DESBLOQUEADA: 'Cuenta desbloqueada',
   ROL_CREADO: 'Rol creado', ROL_EDITADO: 'Rol editado', ROL_ELIMINADO: 'Rol eliminado', ROL_ASIGNADO: 'Rol asignado', USUARIO_CREADO: 'Usuario creado',
   PRIVILEGIOS_MODIFICADOS: 'Privilegios modificados', POLITICA_MODIFICADA: 'Política de seguridad modificada',
+};
+const tiposAplicacion = {
   PROCESO_ETAPA: 'Etapa confirmada', PROCESO_COMPLETADO: 'Proceso completado', PROCESO_PARCIAL: 'Proceso parcial', PROCESO_RECHAZADO: 'Proceso rechazado',
   USUARIOS_CONSULTADOS: 'Consulta de usuarios',
   ERROR_EJECUCION: 'Error de ejecución', DEPENDENCIA_NO_DISPONIBLE: 'Servicio no disponible', APLICACION_INICIADA: 'Aplicación iniciada', RETENCION_APLICADA: 'Retención aplicada',
 };
+const tipos = { ...tiposSeguridad, ...tiposAplicacion };
+const tiposPorCategoria = { '': tipos, SEGURIDAD: tiposSeguridad, APLICACION: tiposAplicacion };
+const tiposDisponibles = computed(() => tiposPorCategoria[borrador.categoria]);
+const resultadosDisponibles = computed(() => resultadosPorCategoria[borrador.categoria]);
 const filas = ref([]), cargando = ref(true), error = ref(''), filtrosError = ref('');
 const filtrosVisibles = ref(!window.matchMedia('(max-width: 600px)').matches);
 const pagina = ref(0), cursores = ref([null]), siguiente = ref(null), filtrosAplicados = ref({});
@@ -108,6 +118,11 @@ function aplicar() {
   }
   filtrosError.value = ''; filtrosAplicados.value = filtros; pagina.value = 0; cursores.value = [null]; void cargar();
 }
+function cambiarCategoria(categoria) {
+  borrador.categoria = categoria;
+  if (!Object.hasOwn(tiposDisponibles.value, borrador.tipo_evento)) borrador.tipo_evento = '';
+  if (!resultadosDisponibles.value.includes(borrador.resultado)) borrador.resultado = '';
+}
 watch(borrador, () => {
   if (limpiando) return;
   clearTimeout(temporizadorFiltros);
@@ -142,9 +157,15 @@ onUnmounted(() => { clearTimeout(temporizadorFiltros); peticion?.abort(); petici
     <details class="form-card filtros-panel" :open="filtrosVisibles" @toggle="filtrosVisibles = $event.target.open">
       <summary>Filtros de consulta <span>{{ Object.keys(filtrosAplicados).length ? 'Filtros aplicados: ' + Object.keys(filtrosAplicados).length : 'Sin filtros aplicados' }}</span></summary>
     <form class="filtros" @submit.prevent>
-      <div class="campo"><label for="log-categoria">Categoría</label><select id="log-categoria" v-model="borrador.categoria"><option value="">Todas</option><option value="SEGURIDAD">Seguridad</option><option value="APLICACION">Aplicación</option></select></div>
-      <div class="campo"><label for="log-tipo">Tipo de evento</label><input id="log-tipo" v-model="borrador.tipo_evento" list="tipos-evento" maxlength="80" pattern="[A-Za-z][A-Za-z0-9_]*" placeholder="Ej.: SESION_INICIADA" /><datalist id="tipos-evento"><option v-for="(nombre, codigo) in tipos" :key="codigo" :value="codigo">{{ nombre }}</option></datalist></div>
-      <div class="campo"><label for="log-resultado">Resultado</label><select id="log-resultado" v-model="borrador.resultado"><option value="">Todos</option><option v-for="valor in resultados" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
+      <div class="campo"><label for="log-categoria">Categoría</label><select id="log-categoria" :value="borrador.categoria" @change="cambiarCategoria($event.target.value)"><option value="">Todas</option><option value="SEGURIDAD">Seguridad</option><option value="APLICACION">Aplicación</option></select></div>
+      <div class="campo">
+        <label for="log-tipo">{{ borrador.categoria === 'APLICACION' ? 'Acción o evento' : 'Tipo de evento' }}</label>
+        <select id="log-tipo" v-model="borrador.tipo_evento">
+          <option value="">Todos</option>
+          <option v-for="(nombre, codigo) in tiposDisponibles" :key="codigo" :value="codigo">{{ nombre }}</option>
+        </select>
+      </div>
+      <div class="campo"><label for="log-resultado">Resultado</label><select id="log-resultado" v-model="borrador.resultado"><option value="">Todos</option><option v-for="valor in resultadosDisponibles" :key="valor" :value="valor">{{ texto(valor) }}</option></select></div>
       <div class="campo"><label for="log-desde">Desde · hora de La Paz</label><input id="log-desde" v-model="borrador.desde" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
       <div class="campo"><label for="log-hasta">Hasta · sin incluir esta hora</label><input id="log-hasta" v-model="borrador.hasta" type="datetime-local" min="1900-01-01T00:00" max="9999-12-31T23:59" /></div>
       <div class="acciones-filtro"><button class="btn-secundario" type="button" @click="limpiar">Restablecer filtros</button></div>
